@@ -1,26 +1,26 @@
 import 'dart:convert';
 
-import 'package:flutter/cupertino.dart';
-import 'package:flutter_highlight/flutter_highlight.dart';
 import 'package:flutter_highlight/theme_map.dart';
 import 'package:git_touch/models/code.dart';
 import 'package:git_touch/models/theme.dart';
-import 'package:git_touch/utils/utils.dart';
 import 'package:git_touch/widgets/loading.dart';
 import 'package:git_touch/widgets/markdown_view.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_highlight/flutter_highlight.dart';
 import 'package:provider/provider.dart';
+import 'package:git_touch/utils/utils.dart';
 
 class BlobView extends StatelessWidget {
-  const BlobView(
+  final String? name;
+  final String? text;
+  final String? base64Text;
+  final String? networkUrl;
+  BlobView(
     this.name, {
     this.text,
     this.base64Text,
     this.networkUrl,
   });
-  final String? name;
-  final String? text;
-  final String? base64Text;
-  final String? networkUrl;
 
   String get _text => text ?? base64Text!.base64ToUtf8;
 
@@ -37,7 +37,7 @@ class BlobView extends StatelessWidget {
       case 'webp':
         // return PhotoView(
         //   imageProvider: MemoryImage(Uint8List.fromList(bits)),
-        //   backgroundDecoration: BoxDecoration(color: AntTheme.of(context).background),
+        //   backgroundDecoration: BoxDecoration(color: Theme.of(context).colorScheme.surface),
         // );
         return base64Text == null
             ? Image.network(
@@ -45,8 +45,15 @@ class BlobView extends StatelessWidget {
                 loadingBuilder: (_, child, p) {
                   if (p == null) return child;
                   // TODO: progress
-                  return const Loading();
+                  return Loading();
                 },
+                // Corrupt/HTML/SVG bytes must not spam the
+                // framework error handler.
+                errorBuilder: (_, __, ___) => Center(
+                  child: Icon(Icons.image_not_supported_outlined,
+                      size: 32,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
+                ),
               )
             : Image.memory(base64.decode(base64Text!));
       case 'md':
@@ -62,7 +69,9 @@ class BlobView extends StatelessWidget {
                 ? codeProvider.themeDark
                 : codeProvider.theme]!,
             padding: CommonStyle.padding,
-            textStyle: codeProvider.fontStyle,
+            textStyle: TextStyle(
+                fontSize: codeProvider.fontSize.toDouble(),
+                fontFamily: codeProvider.fontFamilyUsed),
           ),
         );
     }

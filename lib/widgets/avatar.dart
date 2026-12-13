@@ -1,8 +1,6 @@
 import 'package:fimber/fimber.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:git_touch/models/theme.dart';
-import 'package:git_touch/utils/utils.dart';
 import 'package:git_touch/widgets/link.dart';
 import 'package:provider/provider.dart';
 
@@ -15,39 +13,42 @@ class AvatarSize {
 }
 
 class Avatar extends StatelessWidget {
-  const Avatar({
-    required this.url,
-    this.size = AvatarSize.medium,
-    this.linkUrl,
-    this.square = false,
-  });
   final String? url;
   final double size;
   final String? linkUrl;
-  final bool square;
+  final BorderRadius? borderRadius;
+
+  Avatar({
+    required this.url,
+    this.size = AvatarSize.medium,
+    this.linkUrl,
+    this.borderRadius,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Provider.of<ThemeModel>(context);
-    final fallback = theme.brightness == Brightness.light
-        ? 'images/avatar.png'
-        : 'images/avatar-dark.png';
-
-    final fallbackWidget = Image.asset(fallback, width: size, height: size);
+    // Generic fallback (no bundled avatar assets by design).
+    final fallbackWidget = Container(
+      width: size,
+      height: size,
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      child: Icon(
+        Icons.person_outline,
+        size: size * 0.6,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    );
 
     final widget = ClipRRect(
-      borderRadius: BorderRadius.circular(square ? 4 : size),
+      borderRadius: borderRadius ?? BorderRadius.circular(size / 2),
       child: url == null
           ? fallbackWidget
-          : FadeInImage.assetNetwork(
-              placeholder: fallback,
-              image: url!,
+          : Image.network(
+              url!,
               width: size,
               height: size,
-              fadeInDuration: const Duration(milliseconds: 200),
-              fadeOutDuration: const Duration(milliseconds: 100),
-              imageErrorBuilder: (_, __, ___) {
-                Fimber.e('image error: ${url!}');
+              errorBuilder: (_, __, ___) {
+                Fimber.e('image error: ' + url!);
                 return fallbackWidget;
               },
             ),
@@ -56,7 +57,7 @@ class Avatar extends StatelessWidget {
     return LinkWidget(
       child: widget,
       onTap: () {
-        context.pushUrl(linkUrl!);
+        context.read<ThemeModel>().push(context, linkUrl!);
       },
     );
   }

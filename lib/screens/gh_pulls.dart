@@ -1,51 +1,64 @@
-import 'package:flutter/widgets.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:git_touch/models/auth.dart';
+import 'package:git_touch/models/github_rest.dart';
 import 'package:git_touch/scaffolds/list_stateful.dart';
-import 'package:git_touch/widgets/hex_color_tag.dart';
+import 'package:git_touch/viewmodels/gh_pulls_view_model.dart';
+import 'package:git_touch/widgets/app_bar_title.dart';
 import 'package:git_touch/widgets/issue_item.dart';
-import 'package:gql_github/issues.data.gql.dart';
-import 'package:gql_github/issues.req.gql.dart';
+import 'package:git_touch/widgets/label.dart';
 import 'package:provider/provider.dart';
 
-class GhPullsScreen extends StatelessWidget {
-  const GhPullsScreen(this.owner, this.name);
+/// View for the pull requests list. Fetching lives in
+/// [GhPullsViewModel]; this widget only creates it (once, in
+/// `initState`) and binds the item template.
+class GhPullsScreen extends StatefulWidget {
   final String owner;
   final String name;
+  GhPullsScreen(this.owner, this.name);
+
+  @override
+  _GhPullsScreenState createState() => _GhPullsScreenState();
+}
+
+class _GhPullsScreenState extends State<GhPullsScreen> {
+  late final GhPullsViewModel _viewModel;
+  String get owner => widget.owner;
+  String get name => widget.name;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GhPullsViewModel(
+      context.read<AuthModel>(),
+      widget.owner,
+      widget.name,
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ListStatefulScaffold<GPullsData_repository_pullRequests_nodes,
-        String?>(
-      title: Text(AppLocalizations.of(context)!.pullRequests),
-      fetch: (cursor) async {
-        final req = GPullsReq((b) {
-          b.vars.owner = owner;
-          b.vars.name = name;
-          b.vars.cursor = cursor;
-        });
-        final res =
-            await context.read<AuthModel>().ghGqlClient.request(req).first;
-        final pulls = res.data!.repository!.pullRequests;
-        return ListPayload(
-          cursor: pulls.pageInfo.endCursor,
-          hasMore: pulls.pageInfo.hasNextPage,
-          items: pulls.nodes!.toList(),
-        );
-      },
-      itemBuilder: (p) => IssueItem(
+    return ListScaffold(
+      title: AppBarTitle('Pull requests'),
+      viewModel: _viewModel,
+      itemBuilder: (GhIssueItem p) => IssueItem(
         isPr: true,
         author: p.author?.login,
         avatarUrl: p.author?.avatarUrl,
-        commentCount: p.comments.totalCount,
+        commentCount: p.comments,
         subtitle: '#${p.number}',
         title: p.title,
         updatedAt: p.updatedAt,
-        labels: p.labels!.nodes!.isEmpty
+        labels: p.labels.isEmpty
             ? null
             : Wrap(spacing: 4, runSpacing: 4, children: [
-                for (var label in p.labels!.nodes!)
-                  HexColorTag(name: label.name, color: label.color)
+                for (var label in p.labels)
+                  MyLabel(name: label.name, cssColor: label.color)
               ]),
         url: '/github/$owner/$name/pull/${p.number}',
       ),

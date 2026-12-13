@@ -1,42 +1,56 @@
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
-import 'package:flutter_vector_icons/flutter_vector_icons.dart';
 import 'package:git_touch/models/auth.dart';
-import 'package:git_touch/models/gitlab.dart';
 import 'package:git_touch/scaffolds/refresh_stateful.dart';
 import 'package:git_touch/utils/utils.dart';
+import 'package:git_touch/viewmodels/gl_user_view_model.dart';
 import 'package:git_touch/widgets/action_entry.dart';
-import 'package:git_touch/widgets/repo_item.dart';
+import 'package:git_touch/widgets/repository_item.dart';
+import 'package:git_touch/widgets/table_view.dart';
 import 'package:git_touch/widgets/user_header.dart';
 import 'package:provider/provider.dart';
 import 'package:timeago/timeago.dart' as timeago;
-import 'package:tuple/tuple.dart';
 
-class GlUserScreen extends StatelessWidget {
-  const GlUserScreen(this.id);
+/// View for a GitLab user. Fetching lives in [GlUserViewModel];
+/// this widget only creates it (once, in `initState`) and binds
+/// the payload.
+class GlUserScreen extends StatefulWidget {
   final int? id;
+  GlUserScreen(this.id);
   bool get isViewer => id == null;
 
   @override
+  _GlUserScreenState createState() => _GlUserScreenState();
+}
+
+class _GlUserScreenState extends State<GlUserScreen> {
+  late final GlUserViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GlUserViewModel(
+      context.read<AuthModel>(),
+      widget.id,
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return RefreshStatefulScaffold<Tuple2<GitlabUser, Iterable<GitlabProject>>>(
+    final isViewer = widget.isViewer;
+    return RefreshScaffold(
       title: Text(isViewer
-          ? AppLocalizations.of(context)!.me
-          : AppLocalizations.of(context)!.user),
-      fetch: () async {
-        final auth = context.read<AuthModel>();
-        final finalId = id ?? auth.activeAccount!.gitlabId;
-        final res = await Future.wait([
-          auth.fetchGitlab('/users/$finalId'),
-          auth.fetchGitlab('/users/$finalId/projects'),
-        ]);
-        return Tuple2(
-          GitlabUser.fromJson(res[0]),
-          [for (var v in res[1]) GitlabProject.fromJson(v)],
-        );
-      },
+          ? 'Me'
+          : 'User'),
+      viewModel: _viewModel,
       action: isViewer
-          ? const ActionEntry(
+          ? ActionEntry(
               iconData: Ionicons.cog,
               url: '/settings',
             )
@@ -56,10 +70,23 @@ class GlUserScreen extends StatelessWidget {
               isViewer: isViewer,
             ),
             CommonStyle.border,
+            if (isViewer)
+              TableView(items: [
+                TableViewItem(
+                  leftIconData: Ionicons.cog,
+                  text: Text('Settings'),
+                  url: '/settings',
+                ),
+                TableViewItem(
+                  leftIconData: Ionicons.information_circle_outline,
+                  text: Text('About'),
+                  url: '/about',
+                ),
+              ]),
             Column(
               children: <Widget>[
                 for (var v in projects)
-                  RepoItem.gl(
+                  RepositoryItem.gl(
                     payload: v,
                     note: 'Updated ${timeago.format(v.lastActivityAt!)}',
                   )

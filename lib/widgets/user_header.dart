@@ -1,42 +1,37 @@
-import 'package:antd_mobile/antd_mobile.dart';
-import 'package:flutter/widgets.dart';
-import 'package:flutter_vector_icons/flutter_vector_icons.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:git_touch/utils/utils.dart';
 import 'package:git_touch/widgets/avatar.dart';
 import 'package:git_touch/widgets/mutation_button.dart';
 
 class UserHeader extends StatelessWidget {
-  const UserHeader({
-    super.key,
-    required this.avatarUrl,
-    required this.name,
-    required this.login,
-    required this.createdAt,
-    required this.bio,
-    this.isViewer = false,
-    this.rightWidgets = const [],
-  });
   final String? avatarUrl;
   final String? name;
   final String? login;
   final DateTime? createdAt;
   final String? bio;
-  final bool isViewer;
   final List<Widget> rightWidgets;
+
+  UserHeader({
+    required this.avatarUrl,
+    required this.name,
+    required this.login,
+    required this.createdAt,
+    required this.bio,
+    bool isViewer = false,
+    List<Widget>? rightWidgets,
+  }) : rightWidgets = [
+          if (isViewer)
+            MutationButton(
+              active: false,
+              text: 'Switch accounts',
+              url: '/login',
+            )
+          else
+            ...(rightWidgets ?? []),
+        ];
 
   @override
   Widget build(BuildContext context) {
-    final right = isViewer
-        ? [
-            MutationButton(
-              text: 'Switch accounts',
-              onTap: () {
-                context.pushUrl('/login');
-              },
-            )
-          ]
-        : rightWidgets;
-
     return Container(
       padding: CommonStyle.padding,
       child: Column(
@@ -45,51 +40,48 @@ class UserHeader extends StatelessWidget {
           Row(
             children: <Widget>[
               Avatar(url: avatarUrl, size: AvatarSize.extraLarge),
-              if (right.isNotEmpty) ...[
+              if (rightWidgets.isNotEmpty) ...[
                 Expanded(child: Container()),
-                ...right,
+                ...rightWidgets,
               ]
             ],
           ),
-          if (name != null && name!.isNotEmpty)
+          SizedBox(height: 8),
+          if (name != null && name!.isNotEmpty) ...[
             Text(
               name!,
-              style: TextStyle(
-                color: AntTheme.of(context).colorText,
-                fontSize: 20,
-                fontWeight: FontWeight.w600,
-              ),
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w600),
             ),
+            SizedBox(height: 4),
+          ],
           Text(
             login!,
-            style: TextStyle(
-                color: AntTheme.of(context).colorPrimary, fontSize: 18),
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Theme.of(context).colorScheme.primary),
           ),
+          SizedBox(height: 8),
           if (createdAt != null)
             Row(
               children: <Widget>[
                 Icon(
                   Octicons.clock,
                   size: 16,
-                  color: AntTheme.of(context).colorWeak,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
-                const SizedBox(width: 4),
+                SizedBox(width: 4),
                 Text(
                   'Joined on ${dateFormat.format(createdAt!)}',
-                  style: TextStyle(
-                      color: AntTheme.of(context).colorWeak, fontSize: 16),
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ],
             ),
-          if (bio != null && bio!.isNotEmpty)
+          if (bio != null && bio!.isNotEmpty) ...[
+            SizedBox(height: 10),
             Text(
               bio!,
-              style: TextStyle(
-                color: AntTheme.of(context).colorTextSecondary,
-                fontSize: 17,
-              ),
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
             )
-        ].withSeparator(const SizedBox(height: 8)),
+          ]
+        ],
       ),
     );
   }

@@ -1,11 +1,18 @@
-import 'package:antd_mobile/antd_mobile.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:git_touch/utils/utils.dart';
 import 'package:git_touch/widgets/avatar.dart';
+import 'package:git_touch/widgets/link.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 class CommitItem extends StatelessWidget {
-  const CommitItem({
+  final String? url;
+  final String? avatarUrl;
+  final String? avatarLink;
+  final String? message;
+  final String? author;
+  final DateTime? createdAt;
+  final List<Widget>? widgets;
+  CommitItem({
     required this.url,
     required this.avatarUrl,
     required this.avatarLink,
@@ -14,59 +21,46 @@ class CommitItem extends StatelessWidget {
     required this.createdAt,
     this.widgets,
   });
-  final String? url;
-  final String? avatarUrl;
-  final String? avatarLink;
-  final String? message;
-  final String? author;
-  final DateTime? createdAt;
-  final List<Widget>? widgets;
   @override
   Widget build(BuildContext context) {
-    return AntListItem(
-      onClick: () {
-        context.pushUrl(url!);
-      },
-      child: Row(
-        children: <Widget>[
-          if (avatarUrl != null) ...[
-            Avatar(url: avatarUrl, linkUrl: avatarLink),
-            const SizedBox(width: 10),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  message!,
-                  style: TextStyle(
-                    fontSize: 17,
-                    color: AntTheme.of(context).colorText,
+    return LinkWidget(
+      url: url,
+      child: Container(
+        padding: CommonStyle.padding,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            if (avatarUrl != null) ...[
+              Avatar(url: avatarUrl, linkUrl: avatarLink),
+              SizedBox(width: 10),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    message!,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Theme.of(context).colorScheme.onSurface),
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
                   ),
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 1,
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: <Widget>[
-                    Text(author!,
-                        style: TextStyle(
-                            fontSize: 15,
-                            color: AntTheme.of(context).colorPrimary)),
-                    Text(
-                      ' committed ${timeago.format(createdAt!)}',
-                      style: TextStyle(
-                        color: AntTheme.of(context).colorTextSecondary,
-                        fontSize: 15,
+                  SizedBox(height: 4),
+                  Row(
+                    children: <Widget>[
+                      Text(author!,
+                          style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.primary)),
+                      Text(
+                        ' committed ${timeago.format(createdAt!)}',
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                       ),
-                    ),
-                    if (widgets != null) ...widgets!,
-                  ],
-                )
-              ],
-            ),
-          )
-        ],
+                      if (widgets != null) ...widgets!,
+                    ],
+                  )
+                ],
+              ),
+            )
+          ],
+        ),
       ),
     );
   }

@@ -1,48 +1,64 @@
-import 'package:flutter/widgets.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:git_touch/models/auth.dart';
-import 'package:git_touch/models/gitlab.dart';
 import 'package:git_touch/scaffolds/list_stateful.dart';
-import 'package:git_touch/widgets/hex_color_tag.dart';
+import 'package:git_touch/viewmodels/gl_merge_requests_view_model.dart';
+import 'package:git_touch/widgets/app_bar_title.dart';
 import 'package:git_touch/widgets/issue_item.dart';
+import 'package:git_touch/widgets/label.dart';
 import 'package:provider/provider.dart';
 
-class GlMergeRequestsScreen extends StatelessWidget {
-  const GlMergeRequestsScreen(this.id, {this.prefix});
+/// View for the merge requests list. Fetching lives in
+/// [GlMergeRequestsViewModel]; this widget only creates it
+/// (once, in `initState`) and binds the item template.
+class GlMergeRequestsScreen extends StatefulWidget {
   final String id;
   final String? prefix;
+  GlMergeRequestsScreen(this.id, {this.prefix});
+
+  @override
+  _GlMergeRequestsScreenState createState() => _GlMergeRequestsScreenState();
+}
+
+class _GlMergeRequestsScreenState extends State<GlMergeRequestsScreen> {
+  late final GlMergeRequestsViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GlMergeRequestsViewModel(
+      context.read<AuthModel>(),
+      widget.id,
+      prefix: widget.prefix,
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ListStatefulScaffold<GitlabIssue, int>(
-      title: Text(AppLocalizations.of(context)!.mergeRequests),
-      fetch: (page) async {
-        page = page ?? 1;
-        final res = await context.read<AuthModel>().fetchGitlabWithPage(
-            '/projects/$id/merge_requests?state=opened&page=$page');
-        return ListPayload(
-          cursor: res.cursor,
-          hasMore: res.hasMore,
-          items:
-              (res.data as List).map((v) => GitlabIssue.fromJson(v)).toList(),
-        );
-      },
+    return ListScaffold(
+      title: AppBarTitle('Merge Requests'),
+      viewModel: _viewModel,
       itemBuilder: (p) => IssueItem(
         isPr: true,
         author: p.author!.username,
         avatarUrl: p.author!.avatarUrl,
         commentCount: p.userNotesCount,
-        subtitle: '#${p.iid}',
+        subtitle: '#' + p.iid.toString(),
         title: p.title,
         updatedAt: p.updatedAt,
         labels: p.labels!.isEmpty
             ? null
             : Wrap(spacing: 4, runSpacing: 4, children: [
                 for (var label in p.labels!)
-                  HexColorTag(name: label, color: '428BCA')
+                  MyLabel(name: label, cssColor: '#428BCA')
               ]),
         // url: '/gitlab/projects/${p.projectId}/merge_requests/${p.iid}',
-        url: '$prefix/merge_requests/${p.iid}', // TODO:
+        url: '${widget.prefix}/merge_requests/${p.iid}', // TODO:
       ),
     );
   }

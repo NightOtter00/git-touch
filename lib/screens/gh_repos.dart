@@ -1,65 +1,95 @@
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:git_touch/models/auth.dart';
 import 'package:git_touch/scaffolds/list_stateful.dart';
-import 'package:git_touch/widgets/repo_item.dart';
-import 'package:gql_github/repos.data.gql.dart';
-import 'package:gql_github/repos.req.gql.dart';
+import 'package:git_touch/viewmodels/gh_repos_view_model.dart';
+import 'package:git_touch/widgets/app_bar_title.dart';
 import 'package:provider/provider.dart';
+import 'package:git_touch/widgets/repository_item.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
-class GhRepos extends StatelessWidget {
-  const GhRepos(this.login);
+/// View for the repositories list. Fetching lives in
+/// [GhReposViewModel]; this widget only creates it (once, in
+/// `initState`) and binds the item template.
+class GhRepos extends StatefulWidget {
   final String login;
+  GhRepos(this.login);
+
+  @override
+  _GhReposState createState() => _GhReposState();
+}
+
+class _GhReposState extends State<GhRepos> {
+  late final GhReposViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GhReposViewModel(
+      context.read<AuthModel>(),
+      widget.login,
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ListStatefulScaffold<GRepoParts, String?>(
-      title: const Text('Repositories'),
-      fetch: (cursor) async {
-        final auth = context.read<AuthModel>();
-        final req = GReposReq((b) {
-          b.vars.login = login;
-          b.vars.after = cursor;
-        });
-        final res = await auth.ghGqlClient.request(req).first;
-        final p = res.data!.repositoryOwner!.repositories;
-        return ListPayload(
-          cursor: p.pageInfo.endCursor,
-          hasMore: p.pageInfo.hasNextPage,
-          items: p.nodes!,
-        );
-      },
+    return ListScaffold(
+      title: AppBarTitle('Repositories'),
+      viewModel: _viewModel,
       itemBuilder: (p) {
-        return RepoItem.gql(p, note: 'Updated ${timeago.format(p.updatedAt)}');
+        return RepositoryItem.rest(p,
+            note: p.updatedAt == null
+                ? ''
+                : 'Updated ${timeago.format(p.updatedAt!)}');
       },
     );
   }
 }
 
-class GhStars extends StatelessWidget {
-  const GhStars(this.login);
+/// View for the starred repositories list. Fetching lives in
+/// [GhStarsViewModel]; this widget only creates it (once, in
+/// `initState`) and binds the item template.
+class GhStars extends StatefulWidget {
   final String login;
+  GhStars(this.login);
+
+  @override
+  _GhStarsState createState() => _GhStarsState();
+}
+
+class _GhStarsState extends State<GhStars> {
+  late final GhStarsViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GhStarsViewModel(
+      context.read<AuthModel>(),
+      widget.login,
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ListStatefulScaffold<GRepoParts, String?>(
-      title: const Text('Stars'),
-      fetch: (cursor) async {
-        final auth = context.read<AuthModel>();
-        final req = GStarsReq((b) {
-          b.vars.login = login;
-          b.vars.after = cursor;
-        });
-        final res = await auth.ghGqlClient.request(req).first;
-        final p = res.data!.user!.starredRepositories;
-        return ListPayload(
-          cursor: p.pageInfo.endCursor,
-          hasMore: p.pageInfo.hasNextPage,
-          items: p.nodes!,
-        );
-      },
+    return ListScaffold(
+      title: AppBarTitle('Stars'),
+      viewModel: _viewModel,
       itemBuilder: (p) {
-        return RepoItem.gql(p, note: 'Updated ${timeago.format(p.updatedAt)}');
+        return RepositoryItem.rest(p,
+            note: p.updatedAt == null
+                ? ''
+                : 'Updated ${timeago.format(p.updatedAt!)}');
       },
     );
   }

@@ -1,27 +1,44 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_highlight/flutter_highlight.dart';
 import 'package:flutter_highlight/theme_map.dart';
 import 'package:git_touch/models/auth.dart';
 import 'package:git_touch/models/code.dart';
-import 'package:git_touch/models/gitlab.dart';
 import 'package:git_touch/models/theme.dart';
 import 'package:git_touch/scaffolds/refresh_stateful.dart';
 import 'package:git_touch/utils/utils.dart';
+import 'package:git_touch/viewmodels/gl_commit_view_model.dart';
+import 'package:git_touch/widgets/app_bar_title.dart';
 import 'package:provider/provider.dart';
 
-// TODO:
-class GlCommitScreen extends StatelessWidget {
-  const GlCommitScreen(this.id, {this.sha});
+/// View for a GitLab commit diff. Fetching lives in
+/// [GlCommitViewModel]; this widget only creates it (once, in
+/// `initState`) and binds the payload to the diff highlighting.
+class GlCommitScreen extends StatefulWidget {
   final String id;
   final String? sha;
+  GlCommitScreen(this.id, {this.sha});
 
-  Future<List<GitlabDiff>> _query(BuildContext context) async {
-    final auth = context.read<AuthModel>();
-    final res = await auth
-        .fetchGitlabWithPage('/projects/$id/repository/commits/$sha/diff');
-    return (res.data as List).map((v) => GitlabDiff.fromJson(v)).toList();
+  @override
+  _GlCommitScreenState createState() => _GlCommitScreenState();
+}
+
+class _GlCommitScreenState extends State<GlCommitScreen> {
+  late final GlCommitViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GlCommitViewModel(
+      context.read<AuthModel>(),
+      widget.id,
+      sha: widget.sha,
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
   }
 
   @override
@@ -29,9 +46,9 @@ class GlCommitScreen extends StatelessWidget {
     final codeProvider = Provider.of<CodeModel>(context);
     final theme = Provider.of<ThemeModel>(context);
 
-    return RefreshStatefulScaffold<List<GitlabDiff>>(
-      title: Text(AppLocalizations.of(context)!.commits),
-      fetch: () => _query(context),
+    return RefreshScaffold(
+      title: AppBarTitle('Commits'),
+      viewModel: _viewModel,
       bodyBuilder: (items, _) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -46,7 +63,9 @@ class GlCommitScreen extends StatelessWidget {
                       ? codeProvider.themeDark
                       : codeProvider.theme]!,
                   padding: CommonStyle.padding,
-                  textStyle: codeProvider.fontStyle,
+                  textStyle: TextStyle(
+                      fontSize: codeProvider.fontSize.toDouble(),
+                      fontFamily: codeProvider.fontFamilyUsed),
                 ),
               ),
           ],

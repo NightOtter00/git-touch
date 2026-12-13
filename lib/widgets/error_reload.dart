@@ -1,38 +1,35 @@
-import 'package:antd_mobile/antd_mobile.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ErrorReload extends StatelessWidget {
-  const ErrorReload({required this.text, required this.onTap});
   final String text;
   final Function onTap;
 
+  ErrorReload({required this.text, required this.onTap});
+
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 30, horizontal: 20),
+      padding: EdgeInsets.symmetric(vertical: 30, horizontal: 20),
       child: Column(
         children: <Widget>[
-          const Text(
+          Text(
             'Woops, something bad happened. Error message:',
-            style: TextStyle(fontSize: 16),
+            style: textTheme.bodyLarge,
           ),
-          const Padding(padding: EdgeInsets.only(top: 10)),
+          Padding(padding: EdgeInsets.only(top: 10)),
           Text(
             text,
-            style: TextStyle(
-              fontSize: 14,
+            style: textTheme.bodyMedium?.copyWith(
+              color: scheme.error,
               fontWeight: FontWeight.w300,
-              color: AntTheme.of(context).colorDanger,
             ),
           ),
-          const Padding(padding: EdgeInsets.only(top: 10)),
-          GestureDetector(
-            onTap: onTap as void Function()?,
-            child: Text(
-              'Reload',
-              style: TextStyle(
-                  fontSize: 20, color: AntTheme.of(context).colorPrimary),
-            ),
+          Padding(padding: EdgeInsets.only(top: 10)),
+          FilledButton(
+            child: Text('Reload'),
+            onPressed: onTap as void Function()?,
           ),
         ],
       ),

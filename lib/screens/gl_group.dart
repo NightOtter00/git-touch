@@ -1,35 +1,49 @@
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
 import 'package:git_touch/models/auth.dart';
-import 'package:git_touch/models/gitlab.dart';
 import 'package:git_touch/scaffolds/refresh_stateful.dart';
-import 'package:git_touch/utils/utils.dart';
+import 'package:git_touch/viewmodels/gl_group_view_model.dart';
 import 'package:git_touch/widgets/entry_item.dart';
-import 'package:git_touch/widgets/repo_item.dart';
+import 'package:git_touch/widgets/repository_item.dart';
 import 'package:git_touch/widgets/user_header.dart';
 import 'package:provider/provider.dart';
+import 'package:git_touch/utils/utils.dart';
 import 'package:timeago/timeago.dart' as timeago;
-import 'package:tuple/tuple.dart';
 
-class GlGroupScreen extends StatelessWidget {
-  const GlGroupScreen(this.id);
+/// View for a GitLab group. Fetching lives in
+/// [GlGroupViewModel]; this widget only creates it (once, in
+/// `initState`) and binds the payload.
+class GlGroupScreen extends StatefulWidget {
   final int id;
+  GlGroupScreen(this.id);
+
+  @override
+  _GlGroupScreenState createState() => _GlGroupScreenState();
+}
+
+class _GlGroupScreenState extends State<GlGroupScreen> {
+  late final GlGroupViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GlGroupViewModel(
+      context.read<AuthModel>(),
+      widget.id,
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return RefreshStatefulScaffold<Tuple2<GitlabGroup, int>>(
-      title: Text(AppLocalizations.of(context)!.group),
-      fetch: () async {
-        final auth = context.read<AuthModel>();
-        final res = await Future.wait([
-          auth.fetchGitlab('/groups/$id'),
-          auth.fetchGitlabWithPage('/groups/$id/members?per_page=1')
-        ]);
-        return Tuple2(
-          GitlabGroup.fromJson(res[0]),
-          (res[1] as DataWithPage).total,
-        );
-      },
+    return RefreshScaffold(
+      title: Text('Group'),
+      viewModel: _viewModel,
       bodyBuilder: (data, _) {
         final p = data.item1;
         return Column(
@@ -46,14 +60,14 @@ class GlGroupScreen extends StatelessWidget {
               EntryItem(
                 count: data.item2,
                 text: 'Members',
-                url: '/gitlab/groups/$id/members',
+                url: '/gitlab/groups/${widget.id}/members',
               ),
             ]),
             CommonStyle.border,
             Column(
               children: <Widget>[
                 for (var v in p.projects!)
-                  RepoItem.gl(
+                  RepositoryItem.gl(
                     payload: v,
                     note: 'Updated ${timeago.format(v.lastActivityAt!)}',
                   )

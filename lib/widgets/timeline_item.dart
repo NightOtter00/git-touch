@@ -1,44 +1,43 @@
 import 'dart:core';
+import 'package:material_ui/material_ui.dart';
 
-import 'package:antd_mobile/antd_mobile.dart';
-import 'package:flutter/widgets.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
-import 'package:flutter_vector_icons/flutter_vector_icons.dart';
-import 'package:git_touch/utils/utils.dart';
-import 'package:git_touch/widgets/branch_name.dart';
-import 'package:git_touch/widgets/comment_item.dart';
-import 'package:git_touch/widgets/hex_color_tag.dart';
-import 'package:gql_github/issue.data.gql.dart';
-import 'package:gql_github/schema.schema.gql.dart';
+import 'package:git_touch/models/github_rest.dart';
+import 'package:git_touch/widgets/label.dart';
+import '../utils/utils.dart';
+import 'comment_item.dart';
 
 TextSpan createUserSpan(BuildContext context, String? login) {
   return createLinkSpan(context, login, '/github/$login');
 }
 
 class TimelineEventItem extends StatelessWidget {
-  const TimelineEventItem({
-    this.actor,
-    this.iconData = Octicons.diamond,
-    this.iconColor,
-    this.textSpan,
-  });
   final String? actor;
   final IconData iconData;
   final Color? iconColor;
   final TextSpan? textSpan;
 
+  TimelineEventItem({
+    this.actor,
+    this.iconData = Octicons.smiley,
+    this.iconColor,
+    this.textSpan,
+  });
+
   @override
   Widget build(BuildContext context) {
+
     return Row(
       children: <Widget>[
-        const SizedBox(width: 6),
-        Icon(iconData, color: iconColor, size: 20),
-        const SizedBox(width: 12),
+        SizedBox(width: 6),
+        Icon(iconData,
+            color: iconColor ??
+                Theme.of(context).colorScheme.onSurfaceVariant,
+            size: 20),
+        SizedBox(width: 12),
         Expanded(
           child: Text.rich(
             TextSpan(
-              style: TextStyle(
-                  color: AntTheme.of(context).colorText, fontSize: 16),
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.onSurface),
               children: [
                 // TODO: actor is null
                 createUserSpan(context, actor),
@@ -54,443 +53,363 @@ class TimelineEventItem extends StatelessWidget {
 }
 
 class TimelineItem extends StatelessWidget {
-  const TimelineItem(this.node);
-  final dynamic node;
+  final GhTimelineEvent event;
+  final String owner;
+  final String name;
+  TimelineItem(this.event, {required this.owner, required this.name});
 
-  Widget _buildFallback(String? type, BuildContext context) {
+  String _shortId(String? value, int length) {
+    if (value == null) return '';
+    return value.length > length ? value.substring(0, length) : value;
+  }
+
+  Widget _buildFallback(String? type) {
     return TimelineEventItem(
       actor: '',
-      iconData: Octicons.diamond,
+      iconData: Octicons.smiley,
       textSpan: TextSpan(children: [
-        TextSpan(
-            text:
-                '$type ${AppLocalizations.of(context)!.timelineTypeNotImplemented}'),
+        TextSpan(text: 'Woops, $type type not implemented yet'),
       ]),
     );
   }
 
   Widget _buildByType(BuildContext context, String? type) {
+    final actor = event.actor?.login ?? '';
+
     switch (type) {
       // common types
-      case 'PullRequestCommit':
-        final p = node as GPullRequestCommitParts;
+      case 'committed':
+        final commitId = event.commitId;
+        if (commitId == null) {
+          return _buildFallback(type);
+        }
         return TimelineEventItem(
-          actor: p.commit.author!.user?.login,
+          actor: actor,
           iconData: Octicons.git_commit,
           textSpan: TextSpan(children: [
-            TextSpan(
-                text:
-                    ' ${AppLocalizations.of(context)!.pullRequestCommitMessage(p.commit.oid.substring(0, 8))} '),
+            TextSpan(text: ' added commit '),
+            TextSpan(text: _shortId(commitId, 8)),
           ]),
         );
-      case 'IssueComment':
-        return CommentItem.gql(
-            node as GCommentParts, node as GReactableParts, (item) {});
-      case 'CrossReferencedEvent':
-        final p = node as GCrossReferencedEventParts;
-        final source = p.source as dynamic;
-        final number = source.number;
-        final owner = source.repository.owner.login;
-        final name = source.repository.name;
-        final prefix = p.source.G__typename == 'Issue' ? 'issues' : 'pull';
+      case 'commented':
+        return CommentItem.rest(GhComment.fromTimelineEvent(event),
+            owner: owner, name: name);
+      case 'cross-referenced':
+        final sourceNumber = event.sourceNumber;
+        if (sourceNumber == null) {
+          return _buildFallback(type);
+        }
+        final sourceOwner = event.sourceOwner ?? '';
+        final sourceName = event.sourceName ?? '';
+        final prefix = event.sourceIsPullRequest ? 'pull' : 'issues';
         return TimelineEventItem(
-          actor: p.actor!.login,
+          actor: actor,
           iconData: Octicons.dot_fill,
-          iconColor: GithubPalette.open,
+          iconColor: GithubStateColors.open,
           textSpan: TextSpan(children: [
-            TextSpan(
-                text:
-                    ' ${AppLocalizations.of(context)!.crossReferencedEventMessage} '),
-            createLinkSpan(context, '$owner/$name#$number',
-                '/github/$owner/$name/$prefix/$number'),
+            TextSpan(text: ' referenced this on '),
+            createLinkSpan(context, '$sourceOwner/$sourceName#$sourceNumber',
+                '/github/$sourceOwner/$sourceName/$prefix/$sourceNumber'),
           ]),
         );
-      case 'ClosedEvent':
-        final p = node as GClosedEventParts;
+      case 'closed':
         return TimelineEventItem(
-          actor: p.actor!.login,
+          actor: actor,
           iconData: Octicons.circle_slash,
-          iconColor: GithubPalette.closed,
-          textSpan: TextSpan(
-              text: ' ${AppLocalizations.of(context)!.closedEventMessage} '),
+          iconColor: GithubStateColors.closed,
+          textSpan: TextSpan(text: ' closed this '),
         );
 
-      case 'ReopenedEvent':
-        final p = node as GReopenedEventParts;
+      case 'reopened':
         return TimelineEventItem(
-          actor: p.actor!.login,
+          actor: actor,
           iconData: Octicons.dot_fill,
-          iconColor: GithubPalette.open,
-          textSpan: TextSpan(
-              text: ' ${AppLocalizations.of(context)!.reopenedEventMessage} '),
+          iconColor: GithubStateColors.open,
+          textSpan: TextSpan(text: ' reopened this '),
         );
-      case 'SubscribedEvent':
-        final p = node as GSubscribedEventParts;
+      case 'subscribed':
         return TimelineEventItem(
-          actor: p.actor!.login,
-          textSpan: TextSpan(
-              text:
-                  ' ${AppLocalizations.of(context)!.subscribedEventMessage} '),
+          actor: actor,
+          textSpan: TextSpan(text: ' subscribed to this issue '),
         );
-      case 'UnsubscribedEvent':
-        final p = node as GUnsubscribedEventParts;
+      case 'unsubscribed':
         return TimelineEventItem(
-          actor: p.actor!.login,
-          textSpan: TextSpan(
-              text:
-                  ' ${AppLocalizations.of(context)!.unsubscribedEventMessage} '),
+          actor: actor,
+          textSpan: TextSpan(text: ' unsubscribed from this issue '),
         );
-      case 'ReferencedEvent':
-        final p = node as GReferencedEventParts;
-        // TODO: isCrossRepository
-        if (p.commit == null) {
+      case 'referenced':
+        if (event.commitId == null) {
           return Container();
         }
-        if (p.isCrossRepository) {
+        if (event.isCrossRepository) {
           return TimelineEventItem(
-            actor: p.actor!.login,
+            actor: actor,
             iconData: Octicons.bookmark,
             textSpan: TextSpan(children: [
-              TextSpan(
-                  text:
-                      ' ${AppLocalizations.of(context)!.referencedEventMessage(p.commit!.oid.substring(0, 8), p.commitRepository.name)} '),
+              TextSpan(text: ' referenced this pull request from commit '),
+              TextSpan(text: _shortId(event.commitId, 8)),
+              TextSpan(text: ' from ' + (event.commitRepositoryName ?? '')),
             ]),
           );
         }
         return TimelineEventItem(
-          actor: p.actor!.login,
+          actor: actor,
           iconData: Octicons.bookmark,
           textSpan: TextSpan(children: [
-            TextSpan(
-                text:
-                    ' ${AppLocalizations.of(context)!.referencedEventMessage(p.commit!.oid.substring(0, 8), '')} '),
+            TextSpan(text: ' referenced this pull request from commit '),
+            TextSpan(text: _shortId(event.commitId, 8)),
           ]),
         );
-      case 'AssignedEvent':
-        final p = node as GAssignedEventParts;
-        final assignee = (p.assignee as dynamic).login;
+      case 'assigned':
+        final assignee = event.assignee?.login;
+        if (assignee == null) {
+          return _buildFallback(type);
+        }
         return TimelineEventItem(
-          actor: p.actor!.login,
+          actor: actor,
           iconData: Octicons.key,
           textSpan: TextSpan(children: [
-            TextSpan(
-                text:
-                    ' ${AppLocalizations.of(context)!.assignedEventMessage} '),
+            TextSpan(text: ' assigned this to '),
             createLinkSpan(context, assignee, '/github/$assignee'),
           ]),
         );
-      case 'UnassignedEvent':
-        final p = node as GUnassignedEventParts;
-        final assignee = (p.assignee as dynamic).login;
+      case 'unassigned':
+        final assignee = event.assignee?.login;
+        if (assignee == null) {
+          return _buildFallback(type);
+        }
         return TimelineEventItem(
-          actor: p.actor!.login,
+          actor: actor,
           iconData: Octicons.key,
           textSpan: TextSpan(children: [
-            TextSpan(
-                text:
-                    ' ${AppLocalizations.of(context)!.unassignedEventMessage} '),
+            TextSpan(text: ' unassigned this from '),
             createLinkSpan(context, assignee, '/github/$assignee')
           ]),
         );
-      case 'LabeledEvent':
-        final p = node as GLabeledEventParts;
+      case 'labeled':
+        final label = event.label;
+        if (label == null) {
+          return _buildFallback(type);
+        }
         return TimelineEventItem(
-          actor: p.actor!.login,
+          actor: actor,
           iconData: Octicons.tag,
           textSpan: TextSpan(children: [
-            TextSpan(text: ' ${AppLocalizations.of(context)!.added} '),
+            TextSpan(text: ' added '),
             WidgetSpan(
-                child: HexColorTag(name: p.label.name, color: p.label.color)),
-            TextSpan(text: ' ${AppLocalizations.of(context)!.label}'),
+                child: MyLabel(name: label.name, cssColor: label.color)),
+            TextSpan(text: ' label'),
           ]),
         );
-      case 'UnlabeledEvent':
-        final p = node as GUnlabeledEventParts;
+      case 'unlabeled':
+        final label = event.label;
+        if (label == null) {
+          return _buildFallback(type);
+        }
         return TimelineEventItem(
-          actor: p.actor!.login,
+          actor: actor,
           iconData: Octicons.tag,
           textSpan: TextSpan(children: [
-            TextSpan(text: ' ${AppLocalizations.of(context)!.removed} '),
+            TextSpan(text: ' removed '),
             WidgetSpan(
-                child: HexColorTag(name: p.label.name, color: p.label.color)),
-            TextSpan(text: ' ${AppLocalizations.of(context)!.label}'),
+                child: MyLabel(name: label.name, cssColor: label.color)),
+            TextSpan(text: ' label'),
           ]),
         );
-      case 'MilestonedEvent':
-        final p = node as GMilestonedEventParts;
+      case 'milestoned':
         return TimelineEventItem(
-          actor: p.actor!.login,
+          actor: actor,
           iconData: Octicons.milestone,
           textSpan: TextSpan(children: [
-            TextSpan(
-                text:
-                    ' ${AppLocalizations.of(context)!.milestonedEventMessage(p.milestoneTitle)} '),
+            TextSpan(text: ' added this to '),
+            TextSpan(text: event.milestoneTitle ?? ''),
+            TextSpan(text: ' milestone'),
           ]),
         );
-      case 'DemilestonedEvent':
-        final p = node as GDemilestonedEventParts;
+      case 'demilestoned':
         return TimelineEventItem(
-          actor: p.actor!.login,
+          actor: actor,
           iconData: Octicons.milestone,
           textSpan: TextSpan(children: [
-            TextSpan(
-                text:
-                    ' ${AppLocalizations.of(context)!.demilestonedEventMessage(p.milestoneTitle)} '),
+            TextSpan(text: ' removed this from '),
+            TextSpan(text: event.milestoneTitle ?? ''),
+            TextSpan(text: ' milestone'),
           ]),
         );
-      case 'RenamedTitleEvent':
-        final p = node as GRenamedTitleEventParts;
+      case 'renamed':
         return TimelineEventItem(
-          actor: p.actor!.login,
+          actor: actor,
           iconData: Octicons.pencil,
           textSpan: TextSpan(children: [
+            TextSpan(text: ' changed the title '),
             TextSpan(
-                text:
-                    ' ${AppLocalizations.of(context)!.renamedTitleEventMessage(p.currentTitle)} '),
-            TextSpan(
-              text: p.previousTitle,
-              style: const TextStyle(decoration: TextDecoration.lineThrough),
+              text: event.renameFrom ?? '',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(decoration: TextDecoration.lineThrough),
             ),
+            TextSpan(text: ' to '),
+            TextSpan(text: event.renameTo ?? '')
           ]),
         );
-      case 'LockedEvent':
-        final p = node as GLockedEventParts;
+      case 'locked':
         return TimelineEventItem(
-          actor: p.actor!.login,
+          actor: actor,
           iconData: Octicons.lock,
           textSpan: TextSpan(children: [
-            TextSpan(
-                text:
-                    ' ${AppLocalizations.of(context)!.lockedConversationEventMessage} '),
+            TextSpan(text: ' locked this conversation '),
           ]),
         );
-      case 'UnlockedEvent':
-        final p = node as GUnlockedEventParts;
+      case 'unlocked':
         return TimelineEventItem(
-          actor: p.actor!.login,
+          actor: actor,
           iconData: Octicons.key,
           textSpan: TextSpan(children: [
-            TextSpan(
-                text:
-                    ' ${AppLocalizations.of(context)!.unlockedConversationEventMessage} '),
+            TextSpan(text: ' unlocked this conversation '),
           ]),
-        );
-      case 'TransferredEvent':
-        final p = node as GTransferredEventParts;
-        return TimelineEventItem(
-          actor: p.actor!.login,
-          textSpan: TextSpan(
-            children: [
-              TextSpan(
-                  text:
-                      ' ${AppLocalizations.of(context)!.transferredEventMessage(p.fromRepository!.name)} ')
-            ],
-          ),
         );
 
       // pull request only types
-      case 'CommitCommentThread':
-        return _buildFallback(type, context); // TODO:
-      case 'PullRequestReview':
-        final p = node as GPullRequestReviewParts;
-        return Column(
-          children: <Widget>[
-            TimelineEventItem(
-              actor: p.author!.login,
-              iconColor: GithubPalette.open,
-              iconData: Octicons.check,
-              textSpan: p.state == GPullRequestReviewState.APPROVED
-                  ? TextSpan(
-                      text: ' ${AppLocalizations.of(context)!.approvedChanges}',
-                    )
-                  : p.state == GPullRequestReviewState.COMMENTED
-                      ? TextSpan(
-                          text: ' ${AppLocalizations.of(context)!.reviewed} ',
-                        )
-                      : TextSpan(
-                          text: 'xxx', // TODO:
-                          style: TextStyle(
-                            color: AntTheme.of(context).colorDanger,
-                          ),
-                        ),
-            ),
-            Container(
-              padding: CommonStyle.padding.copyWith(left: 50),
-              child: Column(
-                children: <Widget>[
-                  for (var v in p.comments.nodes!)
-                    CommentItem.gql(v, v, (key) {}),
-                ],
-              ),
-            ),
-          ],
-        );
-      case 'PullRequestReviewThread':
-      case 'PullRequestReviewComment':
-        return _buildFallback(type, context); // TODO:
-      case 'MergedEvent':
-        final p = node as GMergedEventParts;
+      case 'merged':
         return TimelineEventItem(
-          actor: p.actor!.login,
+          actor: actor,
           iconData: Octicons.git_merge,
-          iconColor: GithubPalette.merged,
+          iconColor: GithubStateColors.merged,
           textSpan: TextSpan(children: [
-            TextSpan(
-                text:
-                    ' ${AppLocalizations.of(context)!.mergedEventMessage(p.commit!.oid.substring(0, 8), p.mergeRefName)} '),
+            TextSpan(text: ' merged commit '),
+            TextSpan(text: _shortId(event.commitId, 8)),
+            if (event.baseRefName != null)
+              TextSpan(text: ' into ${event.baseRefName}'),
           ]),
         );
-      case 'MentionedEvent':
-        final p = node as GMentionedEventParts;
+      case 'mentioned':
         return TimelineEventItem(
-          actor: p.actor!.login,
+          actor: actor,
           iconData: Octicons.bookmark,
-          textSpan: TextSpan(
-              text: ' ${AppLocalizations.of(context)!.mentionedEventMessage} '),
+          textSpan: TextSpan(text: ' was mentioned '),
         );
-      case 'PinnedEvent':
-        final p = node as GPinnedEventParts;
+      case 'pinned':
         return TimelineEventItem(
-          actor: p.actor!.login,
+          actor: actor,
           iconData: Octicons.pin,
-          textSpan: TextSpan(
-              text: ' ${AppLocalizations.of(context)!.pinnedEventMessage} '),
+          textSpan: TextSpan(text: ' pinned this issue '),
         );
-      case 'DeployedEvent':
-        final p = node as GDeployedEventParts;
+      case 'deployed':
         return TimelineEventItem(
-          actor: p.actor!.login,
-          textSpan: TextSpan(
-              text:
-                  ' ${AppLocalizations.of(context)!.deployedPR(p.pullRequest.headRef!.name)} '),
+          actor: actor,
+          textSpan: TextSpan(children: [
+            TextSpan(text: ' deployed the pull request '),
+            if (event.headRefName != null)
+              TextSpan(text: event.headRefName),
+          ]),
         );
-      case 'DeploymentEnvironmentChangedEvent':
-        final p = node as GDeploymentEnvironmentChangedEventParts;
+      case 'deployment_environment_changed':
         return TimelineEventItem(
-          actor: p.actor!.login,
+          actor: actor,
           textSpan: TextSpan(
-              text:
-                  ' ${AppLocalizations.of(context)!.deploymentEnvironmentChangedEventMessage(p.deploymentStatus.deployment.environment!)} '),
+              text: ' changed the deployment environment to ' +
+                  (event.deploymentEnvironment ?? '')),
         );
-      case 'HeadRefDeletedEvent':
-        final p = node as GHeadRefDeletedEventParts;
+      case 'head_ref_deleted':
         return TimelineEventItem(
-          actor: p.actor!.login,
+          actor: actor,
           iconData: Octicons.git_branch,
           textSpan: TextSpan(children: [
-            TextSpan(
-                text:
-                    ' ${AppLocalizations.of(context)!.headRefDeletedEventMessage(p.headRefName)} '),
+            TextSpan(text: ' deleted the '),
+            TextSpan(text: event.headRefName ?? ''),
+            TextSpan(text: ' branch'),
           ]),
         );
-      case 'HeadRefRestoredEvent':
-        final p = node as GHeadRefRestoredEventParts;
+      case 'head_ref_restored':
         return TimelineEventItem(
-          actor: p.actor!.login,
+          actor: actor,
           textSpan: TextSpan(children: [
-            TextSpan(
-                text:
-                    ' ${AppLocalizations.of(context)!.headRefRestoredEventMessage(p.pullRequest.headRefName)} '),
+            TextSpan(text: ' restored the '),
+            WidgetSpan(child: BranchChip(event.headRefName ?? '')),
+            TextSpan(text: ' branch')
           ]),
         );
-      case 'HeadRefForcePushedEvent':
-        final p = node as GHeadRefForcePushedEventParts;
+      case 'head_ref_force_pushed':
         return TimelineEventItem(
           iconData: Octicons.repo_push,
-          actor: p.actor!.login,
+          actor: actor,
           textSpan: TextSpan(
             children: [
+              TextSpan(text: ' force-pushed the '),
+              WidgetSpan(child: BranchChip(event.headRefName ?? '')),
+              TextSpan(text: ' branch from '),
               TextSpan(
-                  text:
-                      ' ${AppLocalizations.of(context)!.headRefForcedPushedEventFirstMessage} '),
-              WidgetSpan(child: BranchName(p.pullRequest.headRefName)),
-              TextSpan(
-                  text:
-                      ' ${AppLocalizations.of(context)!.headRefForcedPushedEventSecondMessage} '),
-              TextSpan(
-                text: p.beforeCommit!.oid.substring(0, 7),
-                style: TextStyle(color: AntTheme.of(context).colorPrimary),
+                text: _shortId(event.beforeSha, 7),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.primary),
               ),
-              TextSpan(text: ' ${AppLocalizations.of(context)!.to} '),
+              TextSpan(text: ' to '),
               TextSpan(
-                text: p.afterCommit!.oid.substring(0, 7),
-                style: TextStyle(color: AntTheme.of(context).colorPrimary),
+                text: _shortId(event.afterSha, 7),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.primary),
               ),
             ],
           ),
         );
-      case 'BaseRefForcePushedEvent':
-        final p = node as GBaseRefForcePushedEventParts;
+      case 'base_ref_force_pushed':
         return TimelineEventItem(
           iconData: Octicons.repo_push,
-          actor: p.actor!.login,
+          actor: actor,
           textSpan: TextSpan(
             children: [
+              TextSpan(text: ' force-pushed the '),
+              WidgetSpan(child: BranchChip(event.baseRefName ?? '')),
+              TextSpan(text: ' branch from '),
               TextSpan(
-                  text:
-                      ' ${AppLocalizations.of(context)!.headRefForcedPushedEventFirstMessage} '),
-              WidgetSpan(child: BranchName(p.pullRequest.baseRef!.name)),
-              TextSpan(
-                  text:
-                      ' ${AppLocalizations.of(context)!.headRefForcedPushedEventSecondMessage} '),
-              TextSpan(
-                text: p.beforeCommit!.oid.substring(0, 7),
-                style: TextStyle(color: AntTheme.of(context).colorPrimary),
+                text: _shortId(event.beforeSha, 7),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.primary),
               ),
-              TextSpan(text: ' ${AppLocalizations.of(context)!.to} '),
+              TextSpan(text: ' to '),
               TextSpan(
-                text: p.afterCommit!.oid.substring(0, 7),
-                style: TextStyle(color: AntTheme.of(context).colorPrimary),
+                text: _shortId(event.afterSha, 7),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.primary),
               ),
             ],
           ),
         );
-      case 'ReviewRequestedEvent':
-        final p = node as GReviewRequestedEventParts;
+      case 'review_requested':
+        final requestedReviewer = event.requestedReviewerLogin;
+        if (requestedReviewer == null) {
+          return _buildFallback(type);
+        }
         return TimelineEventItem(
           iconData: Octicons.eye,
-          actor: p.actor!.login,
+          actor: actor,
+          textSpan: TextSpan(children: [
+            TextSpan(text: ' requested a review from '),
+            createUserSpan(context, requestedReviewer),
+          ]),
+        );
+      case 'review_request_removed':
+        final requestedReviewer = event.requestedReviewerLogin;
+        if (requestedReviewer == null) {
+          return _buildFallback(type);
+        }
+        return TimelineEventItem(
+          iconData: Octicons.eye,
+          actor: actor,
+          textSpan: TextSpan(children: [
+            TextSpan(text: ' removed '),
+            createUserSpan(context, requestedReviewer),
+            TextSpan(text: ' from the review request '),
+          ]),
+        );
+      case 'review_dismissed':
+        return TimelineEventItem(
+          iconData: Octicons.eye,
+          actor: actor,
           textSpan: TextSpan(children: [
             TextSpan(
                 text:
-                    ' ${AppLocalizations.of(context)!.reviewRequestEventMessage} '),
-            createUserSpan(
-                context,
-                (p.requestedReviewer
-                        as GIssueData_repository_issueOrPullRequest__asPullRequest_timelineItems_nodes__asReviewRequestedEvent_requestedReviewer__asUser)
-                    .login),
-          ]),
-        );
-      case 'ReviewRequestRemovedEvent':
-        final p = node as GReviewRequestRemovedEventParts;
-        return TimelineEventItem(
-          iconData: Octicons.eye,
-          actor: p.actor!.login,
-          textSpan: TextSpan(children: [
-            const TextSpan(text: ' removed '),
-            createUserSpan(
-                context,
-                (p.requestedReviewer
-                        as GReviewRequestRemovedEventParts_requestedReviewer__asUser)
-                    .login),
-            TextSpan(
-                text: ' ${AppLocalizations.of(context)!.fromReviewRequest} '),
-          ]),
-        );
-      case 'ReviewDismissedEvent':
-        final p = node as GReviewDismissedEventParts;
-        return TimelineEventItem(
-          iconData: Octicons.eye,
-          actor: p.actor!.login,
-          textSpan: TextSpan(children: [
-            TextSpan(
-                text:
-                    ' ${AppLocalizations.of(context)!.reviewDismissedEventMessage} '),
-            createUserSpan(context, p.pullRequest.author!.login),
+                    ' dismissed the pull request review requested by '),
+            if (event.reviewRequestedByLogin != null)
+              createUserSpan(context, event.reviewRequestedByLogin),
           ]),
         );
       default:
-        return _buildFallback(type, context);
+        return _buildFallback(type);
     }
   }
 
@@ -498,7 +417,7 @@ class TimelineItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: CommonStyle.padding,
-      child: _buildByType(context, node.G__typename),
+      child: _buildByType(context, event.event),
     );
   }
 }

@@ -1,16 +1,23 @@
-import 'package:flutter/cupertino.dart';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:git_touch/models/theme.dart';
 import 'package:provider/provider.dart';
 
+/// Material 3 scaffold: `Scaffold` + `AppBar` from `material_ui`
+/// (the old Material/Cupertino theme switch is gone — M3 is the
+/// only theme).
 class CommonScaffold extends StatelessWidget {
-  const CommonScaffold({
-    required this.title,
-    required this.body,
-    this.action,
-  });
   final Widget title;
   final Widget body;
   final Widget? action;
+  final PreferredSizeWidget? bottom;
+
+  CommonScaffold({
+    required this.title,
+    required this.body,
+    this.action,
+    this.bottom,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -18,12 +25,15 @@ class CommonScaffold extends StatelessWidget {
     // FIXME: A hack to get brightness before MaterialApp been built
     theme.setSystemBrightness(MediaQuery.of(context).platformBrightness);
 
-    return CupertinoPageScaffold(
-      navigationBar: CupertinoNavigationBar(
-        middle: title,
-        trailing: action,
+    return Scaffold(
+      appBar: AppBar(
+        title: title,
+        actions: [
+          if (action != null) action!,
+        ],
+        bottom: bottom,
       ),
-      child: SafeArea(child: body),
+      body: body,
     );
   }
 }

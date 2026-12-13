@@ -1,24 +1,24 @@
-import 'package:antd_mobile/antd_mobile.dart';
-import 'package:flutter/widgets.dart';
-import 'package:flutter_vector_icons/flutter_vector_icons.dart';
-import 'package:git_touch/models/auth.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:git_touch/widgets/issue_icon.dart';
 import 'package:git_touch/models/github.dart';
 import 'package:git_touch/utils/utils.dart';
-import 'package:git_touch/widgets/issue_icon.dart';
+import 'package:git_touch/models/auth.dart';
 import 'package:git_touch/widgets/link.dart';
 import 'package:provider/provider.dart';
 
 class NotificationItem extends StatefulWidget {
-  const NotificationItem({
-    super.key,
-    required this.payload,
-    required this.markAsRead,
-  });
   final GithubNotificationItem payload;
   final Function markAsRead;
 
+  NotificationItem({
+    Key? key,
+    required this.payload,
+    required this.markAsRead,
+  }) : super(key: key);
+
   @override
-  State<NotificationItem> createState() => _NotificationItemState();
+  _NotificationItemState createState() => _NotificationItemState();
 }
 
 class _NotificationItemState extends State<NotificationItem> {
@@ -26,7 +26,9 @@ class _NotificationItemState extends State<NotificationItem> {
   bool loading = false;
 
   Widget _buildIcon(IconData data, [Color? color]) {
-    return Icon(data, color: color, size: 20);
+    return Icon(data,
+        color: color ?? Theme.of(context).colorScheme.onSurfaceVariant,
+        size: 20);
   }
 
   Widget _buildIconData() {
@@ -34,20 +36,20 @@ class _NotificationItemState extends State<NotificationItem> {
       case 'Issue':
         switch (payload.state) {
           case 'OPEN':
-            return const IssueIcon(IssueIconState.open, size: 20);
+            return IssueIcon(IssueIconState.open, size: 20);
           case 'CLOSED':
-            return const IssueIcon(IssueIconState.closed, size: 20);
+            return IssueIcon(IssueIconState.closed, size: 20);
           default:
             return _buildIcon(Octicons.person);
         }
       case 'PullRequest':
         switch (payload.state) {
           case 'OPEN':
-            return const IssueIcon(IssueIconState.prOpen, size: 20);
+            return IssueIcon(IssueIconState.prOpen, size: 20);
           case 'CLOSED':
-            return const IssueIcon(IssueIconState.prClosed, size: 20);
+            return IssueIcon(IssueIconState.prClosed, size: 20);
           case 'MERGED':
-            return const IssueIcon(IssueIconState.prMerged, size: 20);
+            return IssueIcon(IssueIconState.prMerged, size: 20);
           default:
             return _buildIcon(Octicons.person);
         }
@@ -57,18 +59,17 @@ class _NotificationItemState extends State<NotificationItem> {
       case 'Commit':
         return _buildIcon(Octicons.git_commit);
       case 'CheckSuite':
-        return _buildIcon(Octicons.x, GithubPalette.closed);
+        return _buildIcon(Octicons.x, GithubStateColors.closed);
       default:
-        return _buildIcon(Octicons.bell);
+        return _buildIcon(Octicons.smiley);
     }
   }
 
   Widget _buildCheckIcon() {
     return Icon(
       payload.unread! ? Ionicons.checkmark : Octicons.dot_fill,
-      color: loading
-          ? AntTheme.of(context).colorBox
-          : AntTheme.of(context).colorWeak,
+      color:
+          loading ? Theme.of(context).colorScheme.surfaceContainerHighest : Theme.of(context).colorScheme.onSurfaceVariant,
       size: 24,
     );
   }
@@ -120,22 +121,21 @@ class _NotificationItemState extends State<NotificationItem> {
       child: Opacity(
         opacity: payload.unread! ? 1 : 0.5,
         child: Container(
-          padding: const EdgeInsets.all(8),
+          padding: EdgeInsets.all(8),
           child: Row(
             children: <Widget>[
               Container(
-                padding: const EdgeInsets.only(right: 8),
+                padding: EdgeInsets.only(right: 8),
                 child: _buildIconData(),
               ),
               Expanded(
                 child: Text(
                   payload.subject!.title!,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: 15, color: AntTheme.of(context).colorText),
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.onSurface),
                 ),
               ),
-              LinkWidget(onTap: _markAsRead, child: _buildCheckIcon()),
+              LinkWidget(child: _buildCheckIcon(), onTap: _markAsRead),
             ],
           ),
         ),

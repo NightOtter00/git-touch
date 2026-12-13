@@ -1,52 +1,41 @@
-import 'dart:async';
 import 'dart:convert';
-
-import 'package:ferry/ferry.dart';
-import 'package:fimber/fimber.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/widgets.dart';
-import 'package:git_touch/models/account.dart';
-import 'package:git_touch/models/bitbucket.dart';
-import 'package:git_touch/models/gitea.dart';
-import 'package:git_touch/models/gitee.dart';
-import 'package:git_touch/models/gitlab.dart';
-import 'package:git_touch/models/gogs.dart';
-import 'package:git_touch/utils/utils.dart';
-import 'package:github/github.dart';
-import 'package:gql_http_link/gql_http_link.dart';
-import 'package:http/http.dart' as http;
-import 'package:nanoid/nanoid.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:uni_links/uni_links.dart';
+import 'dart:async';
+import 'package:git_touch/core/mvvm/observable_object.dart';
 // import 'package:in_app_review/in_app_review.dart';
 import 'package:universal_io/io.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:github/github.dart';
+import 'package:fimber/fimber.dart';
+import 'package:http/http.dart' as http;
+import 'package:app_links/app_links.dart';
+import 'package:nanoid/nanoid.dart';
+import 'package:url_launcher/url_launcher.dart' hide launchUrl;
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../utils/utils.dart';
+import 'account.dart';
+import 'gitlab.dart';
 
 const clientId = 'df930d7d2e219f26142a';
 
 class PlatformType {
   static const github = 'github';
   static const gitlab = 'gitlab';
-  static const bitbucket = 'bitbucket';
-  static const gitea = 'gitea';
-  static const gitee = 'gitee';
-  static const gogs = 'gogs';
 }
 
 class DataWithPage<T> {
+  T data;
+  int cursor;
+  bool hasMore;
+  int total;
   DataWithPage({
     required this.data,
     required this.cursor,
     required this.hasMore,
     required this.total,
   });
-  T data;
-  int cursor;
-  bool hasMore;
-  int total;
 }
 
-class AuthModel with ChangeNotifier {
+class AuthModel extends ObservableObject {
   static const _apiPrefix = 'https://api.github.com';
 
   // static final inAppReview = InAppReview.instance;
@@ -54,7 +43,8 @@ class AuthModel with ChangeNotifier {
 
   List<Account> _accounts = [];
   int? activeAccountIndex;
-  late StreamSubscription<Uri?> _sub;
+  final _appLinks = AppLinks();
+  late StreamSubscription<Uri> _sub;
   bool loading = false;
 
   List<Account>? get accounts => _accounts;
@@ -107,23 +97,18 @@ class AuthModel with ChangeNotifier {
     await loginWithToken(token);
   }
 
-  Future<void> loginWithToken(String t) async {
+  Future<void> loginWithToken(String token) async {
     try {
-      final queryData = await query('''
-{
-  viewer {
-    login
-    avatarUrl
-  }
-}
-''', t);
+      final user = await GitHub(auth: Authentication.withToken(token))
+          .users
+          .getCurrentUser();
 
       await _addAccount(Account(
         platform: PlatformType.github,
         domain: 'https://github.com',
-        token: t,
-        login: queryData['viewer']['login'] as String,
-        avatarUrl: queryData['viewer']['avatarUrl'] as String,
+        token: token,
+        login: user.login!,
+        avatarUrl: user.avatarUrl!,
       ));
     } finally {
       loading = false;
@@ -144,7 +129,11 @@ class AuthModel with ChangeNotifier {
         throw info['message'];
       }
       if (info['error'] != null) {
-        throw info['error'] + '. ' + (info['error_description'] ?? '');
+        throw info['error'] +
+            '. ' +
+            (info['error_description'] != null
+                ? info['error_description']
+                : '');
       }
       final user = GitlabUser.fromJson(info);
       await _addAccount(Account(
@@ -200,422 +189,26 @@ class AuthModel with ChangeNotifier {
       hasMore: next != null,
       total: int.tryParse(
               res.headers['X-Total'] ?? res.headers['x-total'] ?? '') ??
-          kTotalCountFallback,
+          TOTAL_COUNT_FALLBACK,
     );
-  }
-
-  Future loginToGitea(String domain, String token) async {
-    domain = domain.trim();
-    token = token.trim();
-    try {
-      loading = true;
-      notifyListeners();
-      final res = await http.get(Uri.parse('$domain/api/v1/user'),
-          headers: {'Authorization': 'token $token'});
-      final info = json.decode(res.body);
-      if (info['message'] != null) {
-        throw info['message'];
-      }
-      final user = GiteaUser.fromJson(info);
-
-      await _addAccount(Account(
-        platform: PlatformType.gitea,
-        domain: domain,
-        token: token,
-        login: user.login!,
-        avatarUrl: user.avatarUrl!,
-      ));
-    } finally {
-      loading = false;
-      notifyListeners();
-    }
-  }
-
-  Future fetchGitea(
-    String p, {
-    requestType = 'GET',
-    Map<String, dynamic> body = const {},
-  }) async {
-    late http.Response res;
-    final headers = <String, String>{
-      'Authorization': 'token $token',
-      HttpHeaders.contentTypeHeader: 'application/json'
-    };
-    switch (requestType) {
-      case 'DELETE':
-        {
-          await http.delete(
-            Uri.parse('${activeAccount!.domain}/api/v1$p'),
-            headers: headers,
-          );
-          break;
-        }
-      case 'POST':
-        {
-          res = await http.post(
-            Uri.parse('${activeAccount!.domain}/api/v1$p'),
-            headers: headers,
-            body: jsonEncode(body),
-          );
-          break;
-        }
-      case 'PATCH':
-        {
-          res = await http.patch(
-            Uri.parse('${activeAccount!.domain}/api/v1$p'),
-            headers: headers,
-            body: jsonEncode(body),
-          );
-          break;
-        }
-      default:
-        {
-          res = await http.get(Uri.parse('${activeAccount!.domain}/api/v1$p'),
-              headers: headers);
-          break;
-        }
-    }
-    if (requestType != 'DELETE') {
-      final info = json.decode(utf8.decode(res.bodyBytes));
-      return info;
-    }
-    return;
-  }
-
-  Future<DataWithPage> fetchGiteaWithPage(String path,
-      {int? page, int? limit}) async {
-    page = page ?? 1;
-    limit = limit ?? kPageSize;
-
-    var uri = Uri.parse('${activeAccount!.domain}/api/v1$path');
-    uri = uri.replace(
-      queryParameters: {
-        'page': page.toString(),
-        'limit': limit.toString(),
-        ...uri.queryParameters,
-      },
-    );
-    final res = await http.get(uri, headers: {'Authorization': 'token $token'});
-    final info = json.decode(utf8.decode(res.bodyBytes));
-
-    return DataWithPage(
-      data: info,
-      cursor: page + 1,
-      hasMore: info is List && info.isNotEmpty,
-      total: int.tryParse(res.headers['x-total-count'] ?? '') ??
-          kTotalCountFallback,
-    );
-  }
-
-  Future loginToGogs(String domain, String token) async {
-    domain = domain.trim();
-    token = token.trim();
-    try {
-      loading = true;
-      notifyListeners();
-      final res = await http.get(Uri.parse('$domain/api/v1/user'),
-          headers: {'Authorization': 'token $token'});
-      final info = json.decode(res.body);
-      if (info['message'] != null) {
-        throw info['message'];
-      }
-      final user = GogsUser.fromJson(info);
-
-      await _addAccount(Account(
-        platform: PlatformType.gogs,
-        domain: domain,
-        token: token,
-        login: user.username!,
-        avatarUrl: user.avatarUrl!,
-      ));
-    } finally {
-      loading = false;
-      notifyListeners();
-    }
-  }
-
-  // TODO: refactor
-  Future fetchGogs(
-    String p, {
-    requestType = 'GET',
-    Map<String, dynamic> body = const {},
-  }) async {
-    late http.Response res;
-    final headers = <String, String>{
-      'Authorization': 'token $token',
-      HttpHeaders.contentTypeHeader: 'application/json'
-    };
-    switch (requestType) {
-      case 'DELETE':
-        {
-          await http.delete(
-            Uri.parse('${activeAccount!.domain}/api/v1$p'),
-            headers: headers,
-          );
-          break;
-        }
-      case 'POST':
-        {
-          res = await http.post(
-            Uri.parse('${activeAccount!.domain}/api/v1$p'),
-            headers: headers,
-            body: jsonEncode(body),
-          );
-          break;
-        }
-      case 'PATCH':
-        {
-          res = await http.patch(
-            Uri.parse('${activeAccount!.domain}/api/v1$p'),
-            headers: headers,
-            body: jsonEncode(body),
-          );
-          break;
-        }
-      default:
-        {
-          res = await http.get(Uri.parse('${activeAccount!.domain}/api/v1$p'),
-              headers: headers);
-          break;
-        }
-    }
-    if (requestType != 'DELETE') {
-      final info = json.decode(utf8.decode(res.bodyBytes));
-      return info;
-    }
-    return;
-  }
-
-  Future<DataWithPage> fetchGogsWithPage(String path,
-      {int? page, int? limit}) async {
-    page = page ?? 1;
-    limit = limit ?? kPageSize;
-
-    var uri = Uri.parse('${activeAccount!.domain}/api/v1$path');
-    uri = uri.replace(
-      queryParameters: {
-        'page': page.toString(),
-        'limit': limit.toString(),
-        ...uri.queryParameters,
-      },
-    );
-    final res = await http.get(uri, headers: {'Authorization': 'token $token'});
-    final info = json.decode(utf8.decode(res.bodyBytes));
-
-    return DataWithPage(
-      data: info,
-      cursor: page + 1,
-      hasMore: info is List && info.isNotEmpty,
-      total: int.tryParse(res.headers['x-total-count'] ?? '') ??
-          kTotalCountFallback,
-    );
-  }
-
-  Future fetchGitee(
-    String p, {
-    requestType = 'GET',
-    Map<String, dynamic> body = const {},
-  }) async {
-    http.Response res;
-    final headers = <String, String>{
-      'Authorization': 'token $token',
-      HttpHeaders.contentTypeHeader: 'application/json'
-    };
-    switch (requestType) {
-      case 'DELETE':
-        {
-          await http.delete(
-            Uri.parse('${activeAccount!.domain}/api/v5$p'),
-            headers: headers,
-          );
-          return;
-        }
-      case 'PUT':
-        {
-          await http.put(
-            Uri.parse('${activeAccount!.domain}/api/v5$p'),
-            headers: headers,
-          );
-          return;
-        }
-      case 'POST':
-        {
-          res = await http.post(
-            Uri.parse('${activeAccount!.domain}/api/v5$p'),
-            headers: headers,
-            body: jsonEncode(body),
-          );
-          break;
-        }
-      case 'PATCH':
-        {
-          res = await http.patch(
-            Uri.parse('${activeAccount!.domain}/api/v5$p'),
-            headers: headers,
-            body: jsonEncode(body),
-          );
-          break;
-        }
-      case 'NO CONTENT':
-        {
-          res = await http.get(Uri.parse('${activeAccount!.domain}/api/v5$p'),
-              headers: headers);
-          return res;
-        }
-      default:
-        {
-          res = await http.get(Uri.parse('${activeAccount!.domain}/api/v5$p'),
-              headers: headers);
-          break;
-        }
-    }
-    final info = json.decode(utf8.decode(res.bodyBytes));
-    return info;
-  }
-
-  Future<DataWithPage> fetchGiteeWithPage(String path,
-      {int? page, int? limit}) async {
-    page = page ?? 1;
-    limit = limit ?? kPageSize;
-
-    var uri = Uri.parse('${activeAccount!.domain}/api/v5$path');
-    uri = uri.replace(
-      queryParameters: {
-        'page': page.toString(),
-        'per_page': limit.toString(),
-        ...uri.queryParameters,
-      },
-    );
-    final res = await http.get(uri, headers: {'Authorization': 'token $token'});
-    final info = json.decode(utf8.decode(res.bodyBytes));
-
-    final totalPage = int.tryParse(res.headers['total_page'] ?? '');
-    final totalCount =
-        int.tryParse(res.headers['total_count'] ?? '') ?? kTotalCountFallback;
-
-    return DataWithPage(
-      data: info,
-      cursor: page + 1,
-      hasMore: totalPage == null ? info.length > limit : totalPage > page,
-      total: totalCount,
-    );
-  }
-
-  Future loginToBb(String domain, String username, String appPassword) async {
-    domain = domain.trim();
-    username = username.trim();
-    appPassword = appPassword.trim();
-    try {
-      loading = true;
-      notifyListeners();
-      final uri = Uri.parse('$domain/api/2.0/user')
-          .replace(userInfo: '$username:$appPassword');
-      final res = await http.get(uri);
-      if (res.statusCode >= 400) {
-        throw 'status ${res.statusCode}';
-      }
-      final info = json.decode(res.body);
-      final user = BbUser.fromJson(info);
-      await _addAccount(Account(
-        platform: PlatformType.bitbucket,
-        domain: domain,
-        token: user.username!,
-        login: username,
-        avatarUrl: user.avatarUrl!,
-        appPassword: appPassword,
-        accountId: user.accountId,
-      ));
-    } finally {
-      loading = false;
-      notifyListeners();
-    }
-  }
-
-  Future<http.Response> fetchBb(
-    String p, {
-    isPost = false,
-    Map<String, dynamic> body = const {},
-  }) async {
-    if (p.startsWith('/') && !p.startsWith('/api')) p = '/api/2.0$p';
-    final input = Uri.parse(p);
-    final uri = Uri.parse(activeAccount!.domain).replace(
-      userInfo: '${activeAccount!.login}:${activeAccount!.appPassword}',
-      path: input.path,
-      queryParameters: {
-        'pagelen': kPageSize.toString(),
-        ...input.queryParameters
-      },
-    );
-    if (isPost) {
-      return http.post(
-        uri,
-        headers: {HttpHeaders.contentTypeHeader: 'application/json'},
-        body: jsonEncode(body),
-      );
-    }
-    return http.get(uri);
-  }
-
-  Future fetchBbJson(
-    String p, {
-    isPost = false,
-    Map<String, dynamic> body = const {},
-  }) async {
-    final res = await fetchBb(
-      p,
-      isPost: isPost,
-      body: body,
-    );
-    return json.decode(utf8.decode(res.bodyBytes));
-  }
-
-  Future<ListPayload<dynamic, String?>> fetchBbWithPage(String p) async {
-    final data = await fetchBbJson(p);
-    final v = BbPagination.fromJson(data);
-    return ListPayload(
-      cursor: v.next,
-      items: v.values,
-      hasMore: v.next != null,
-    );
-  }
-
-  Future loginToGitee(String token) async {
-    token = token.trim();
-    try {
-      loading = true;
-      notifyListeners();
-      final res = await http.get(Uri.parse('https://gitee.com/api/v5/user'),
-          headers: {'Authorization': 'token $token'});
-      final info = json.decode(res.body);
-      if (info['message'] != null) {
-        throw info['message'];
-      }
-      final user = GiteeUser.fromJson(info);
-
-      await _addAccount(Account(
-        platform: PlatformType.gitee,
-        domain: 'https://gitee.com',
-        token: token,
-        login: user.login!,
-        avatarUrl: user.avatarUrl!,
-      ));
-    } finally {
-      loading = false;
-      notifyListeners();
-    }
   }
 
   Future<void> init() async {
-    // Listen scheme
-    _sub = uriLinkStream.listen(_onSchemeDetected, onError: (err) {
+    // Listen scheme (app_links replaces the discontinued uni_links;
+    // also handle a cold-start initial link, which uni_links'
+    // stream-only usage missed).
+    _sub = _appLinks.uriLinkStream.listen(_onSchemeDetected, onError: (err) {
       Fimber.e('getUriLinksStream failed', ex: err);
     });
+    _appLinks.getInitialLink().then((uri) {
+      if (uri != null) _onSchemeDetected(uri);
+    });
 
-    final prefs = await SharedPreferences.getInstance();
+    var prefs = await SharedPreferences.getInstance();
 
     // Read accounts
     try {
-      final str = prefs.getString(StorageKeys.accounts);
+      String? str = prefs.getString(StorageKeys.accounts);
       // Fimber.d('read accounts: $str');
       _accounts = (json.decode(str ?? '[]') as List)
           .map((item) => Account.fromJson(item))
@@ -664,8 +257,6 @@ class AuthModel with ChangeNotifier {
             StorageKeys.getDefaultStartTabKey(activeAccount!.platform)) ??
         0;
     _ghClient = null;
-    _ghGqlClient = null;
-    _glGqlClient = null;
     notifyListeners();
 
     // TODO: strategy
@@ -680,62 +271,61 @@ class AuthModel with ChangeNotifier {
     // }
   }
 
-  // http timeout
-  final _timeoutDuration = const Duration(seconds: 10);
-  // var _timeoutDuration = Duration(seconds: 1);
-
   GitHub? _ghClient;
   GitHub get ghClient {
-    _ghClient ??= GitHub(auth: Authentication.withToken(token));
+    if (_ghClient == null) {
+      _ghClient = GitHub(auth: Authentication.withToken(token));
+    }
     return _ghClient!;
   }
 
-  Client? _ghGqlClient;
-  Client get ghGqlClient {
-    return _ghGqlClient ??= Client(
-      link: HttpLink(
-        '$_apiPrefix/graphql',
-        defaultHeaders: {HttpHeaders.authorizationHeader: 'token $token'},
-      ),
-      // https://ferrygraphql.com/docs/fetch-policies#default-fetchpolicies
-      defaultFetchPolicies: {OperationType.query: FetchPolicy.NetworkOnly},
-    );
-  }
-
-  Client? _glGqlClient;
-  Client get glGqlClient {
-    return _glGqlClient ??= Client(
-      link: HttpLink(
-        Uri.parse(activeAccount!.domain)
-            .replace(path: '/api/graphql')
-            .toString(),
-        defaultHeaders: {'Private-Token': token},
-      ),
-      // https://ferrygraphql.com/docs/fetch-policies#default-fetchpolicies
-      defaultFetchPolicies: {OperationType.query: FetchPolicy.NetworkOnly},
-    );
-  }
-
-  Future<dynamic> query(String query, [String? t]) async {
-    t ??= token;
-
-    final res = await http
-        .post(Uri.parse('$_apiPrefix/graphql'),
-            headers: {
-              HttpHeaders.authorizationHeader: 'token $t',
-              HttpHeaders.contentTypeHeader: 'application/json'
-            },
-            body: json.encode({'query': query}))
-        .timeout(_timeoutDuration);
-
-    // Fimber.d(res.body);
-    final data = json.decode(res.body);
-
-    if (data['errors'] != null) {
-      throw data['errors'][0]['message'];
+  /// Raw GitHub REST call with the active account's token.
+  /// [path] is used as-is when absolute, else appended to the API prefix.
+  Future<http.Response> githubApi(String method, String path,
+      {dynamic body}) async {
+    final uri = path.startsWith('http')
+        ? Uri.parse(path)
+        : Uri.parse('$_apiPrefix$path');
+    final headers = <String, String>{
+      HttpHeaders.authorizationHeader: 'token $token',
+      if (body != null) HttpHeaders.contentTypeHeader: 'application/json',
+    };
+    final encoded = body == null ? null : json.encode(body);
+    switch (method) {
+      case 'POST':
+        return http.post(uri, headers: headers, body: encoded);
+      case 'PUT':
+        return http.put(uri, headers: headers, body: encoded);
+      case 'DELETE':
+        return http.delete(uri, headers: headers, body: encoded);
+      default:
+        return http.get(uri, headers: headers);
     }
+  }
 
-    return data['data'];
+  /// Counts a paginated list endpoint via the Link header
+  /// (per_page=1 + rel="last" page number). Returns 0 on error/404.
+  Future<int> githubCount(String path) async {
+    try {
+      final sep = path.contains('?') ? '&' : '?';
+      final res = await githubApi('GET', '$path${sep}per_page=1');
+      if (res.statusCode != 200) return 0;
+      final link = res.headers['link'];
+      if (link == null) {
+        final v = json.decode(res.body);
+        return v is List ? v.length : 0;
+      }
+      final m = RegExp(r'[?&]page=(\d+)>;\s*rel="last"').firstMatch(link);
+      return m == null ? 0 : int.parse(m.group(1)!);
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// True when [method] [path] answers 2xx (star/subscription checks).
+  Future<bool> githubIsOk(String method, String path, {dynamic body}) async {
+    final res = await githubApi(method, path, body: body);
+    return res.statusCode >= 200 && res.statusCode < 300;
   }
 
   String? _oauthState;
@@ -744,7 +334,7 @@ class AuthModel with ChangeNotifier {
     final repoScope = publicOnly ? 'public_repo' : 'repo';
     final scope = Uri.encodeComponent(
         ['user', repoScope, 'read:org', 'notifications'].join(','));
-    launchStringUrl(
+    launchUrl(
       'https://github.com/login/oauth/authorize?client_id=$clientId&redirect_uri=gittouch://login&scope=$scope&state=$_oauthState',
     );
   }

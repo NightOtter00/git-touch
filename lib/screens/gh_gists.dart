@@ -1,45 +1,63 @@
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/widgets.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
+import 'package:material_ui/material_ui.dart';
+
 import 'package:git_touch/models/auth.dart';
 import 'package:git_touch/scaffolds/list_stateful.dart';
+import 'package:git_touch/viewmodels/gh_gists_view_model.dart';
+import 'package:git_touch/widgets/app_bar_title.dart';
 import 'package:git_touch/widgets/gists_item.dart';
-import 'package:gql_github/gists.data.gql.dart';
-import 'package:gql_github/gists.req.gql.dart';
 import 'package:provider/provider.dart';
 
-class GhGistsScreen extends StatelessWidget {
-  const GhGistsScreen(this.login);
+/// View for the user gists list. Fetching lives in
+/// [GhGistsViewModel]; this widget only creates it (once, in
+/// `initState`) and binds the item template.
+class GhGistsScreen extends StatefulWidget {
   final String login;
+  GhGistsScreen(this.login);
+
+  @override
+  _GhGistsScreenState createState() => _GhGistsScreenState();
+}
+
+class _GhGistsScreenState extends State<GhGistsScreen> {
+  late final GhGistsViewModel _viewModel;
+  String get login => widget.login;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GhGistsViewModel(
+      context.read<AuthModel>(),
+      widget.login,
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ListStatefulScaffold<GGistsData_user_gists_nodes, String?>(
-      title: Text(AppLocalizations.of(context)!.gists),
-      fetch: (page) async {
-        final req = GGistsReq((b) => b
-          ..vars.login = login
-          ..vars.after = page);
-        final res =
-            await context.read<AuthModel>().ghGqlClient.request(req).first;
-        final gists = res.data!.user!.gists;
-        return ListPayload(
-          cursor: gists.pageInfo.endCursor,
-          items: gists.nodes ?? [],
-          hasMore: gists.pageInfo.hasNextPage,
-        );
-      },
+    return ListScaffold(
+      title: AppBarTitle('Gists'),
+      viewModel: _viewModel,
       itemBuilder: (v) {
-        final filenames = [for (var file in v.files!) file.name];
+        final filenames = v.files.values.map((f) => f.filename).toList();
+        final languages = v.files.values
+            .map((f) => f.language)
+            .whereType<String>()
+            .toList();
+        final language = languages.isNotEmpty ? languages.first : '';
         // TODO: add gist comments
         return GistsItem(
           description: v.description,
           login: login,
           filenames: filenames,
-          language: v.files![0].language!.name,
-          avatarUrl: v.owner!.avatarUrl,
+          language: language,
+          avatarUrl: v.owner?.avatarUrl,
           updatedAt: v.updatedAt,
-          id: v.name,
+          id: v.id,
         );
       },
     );

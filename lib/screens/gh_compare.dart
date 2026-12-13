@@ -1,33 +1,59 @@
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/widgets.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
-import 'package:git_touch/models/auth.dart';
-import 'package:git_touch/models/github.dart';
-import 'package:git_touch/scaffolds/refresh_stateful.dart';
-import 'package:git_touch/widgets/action_button.dart';
-import 'package:git_touch/widgets/files_item.dart';
-import 'package:provider/provider.dart';
+import 'package:material_ui/material_ui.dart';
 
-class GhComparisonScreen extends StatelessWidget {
-  const GhComparisonScreen(this.owner, this.name, this.before, this.head);
+import 'package:git_touch/models/auth.dart';
+import 'package:git_touch/scaffolds/refresh_stateful.dart';
+import 'package:git_touch/viewmodels/gh_compare_view_model.dart';
+import 'package:git_touch/widgets/app_bar_title.dart';
+import 'package:provider/provider.dart';
+import 'package:git_touch/widgets/files_item.dart';
+import 'package:git_touch/widgets/action_button.dart';
+
+/// View for the comparison screen. Fetching lives in
+/// [GhComparisonViewModel]; this widget only creates it (once,
+/// in `initState`) and binds the body template.
+class GhComparisonScreen extends StatefulWidget {
   final String owner;
   final String name;
   final String before;
   final String head;
+  GhComparisonScreen(this.owner, this.name, this.before, this.head);
 
   @override
+  _GhComparisonScreenState createState() => _GhComparisonScreenState();
+}
+
+class _GhComparisonScreenState extends State<GhComparisonScreen> {
+  late final GhComparisonViewModel _viewModel;
+  String get owner => widget.owner;
+  String get name => widget.name;
+  String get before => widget.before;
+  String get head => widget.head;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GhComparisonViewModel(
+      context.read<AuthModel>(),
+      widget.owner,
+      widget.name,
+      widget.before,
+      widget.head,
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
+
   Widget build(BuildContext context) {
-    return RefreshStatefulScaffold(
-      title: Text(AppLocalizations.of(context)!.files),
-      fetch: () async {
-        final res = await context.read<AuthModel>().ghClient.getJSON(
-            '/repos/$owner/$name/compare/$before...$head',
-            convert: (dynamic vs) => GithubComparisonItem.fromJson(vs));
-        return res.files;
-      },
+    return RefreshScaffold(
+      title: AppBarTitle('Files'),
+      viewModel: _viewModel,
       actionBuilder: (dynamic v, _) {
         return ActionButton(
-          title: AppLocalizations.of(context)!.actions,
+          title: 'Actions',
           items: [
             ...ActionItem.getUrlActions(
                 'https://github.com/$owner/$name/compare/$before...$head'),
@@ -42,7 +68,7 @@ class GhComparisonScreen extends StatelessWidget {
                     additions: vs.additions,
                     deletions: vs.deletions,
                     status: vs.status,
-                    patch: vs.patch ?? AppLocalizations.of(context)!.blankDiff,
+                    patch: vs.patch ?? "No text to be shown here",
                   ))
               .toList(),
         );

@@ -1,51 +1,65 @@
-import 'package:flutter/widgets.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
-import 'package:flutter_vector_icons/flutter_vector_icons.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:git_touch/models/auth.dart';
-import 'package:git_touch/models/gitlab.dart';
 import 'package:git_touch/scaffolds/list_stateful.dart';
+import 'package:git_touch/viewmodels/gl_issues_view_model.dart';
 import 'package:git_touch/widgets/action_entry.dart';
-import 'package:git_touch/widgets/hex_color_tag.dart';
+import 'package:git_touch/widgets/app_bar_title.dart';
 import 'package:git_touch/widgets/issue_item.dart';
+import 'package:git_touch/widgets/label.dart';
 import 'package:provider/provider.dart';
 
-class GlIssuesScreen extends StatelessWidget {
-  const GlIssuesScreen(this.id, {this.prefix});
+/// View for the issues list. Fetching lives in
+/// [GlIssuesViewModel]; this widget only creates it (once, in
+/// `initState`) and binds the item template.
+class GlIssuesScreen extends StatefulWidget {
   final String id;
   final String? prefix;
+  GlIssuesScreen(this.id, {this.prefix});
+
+  @override
+  _GlIssuesScreenState createState() => _GlIssuesScreenState();
+}
+
+class _GlIssuesScreenState extends State<GlIssuesScreen> {
+  late final GlIssuesViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GlIssuesViewModel(
+      context.read<AuthModel>(),
+      widget.id,
+      prefix: widget.prefix,
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ListStatefulScaffold<GitlabIssue, int>(
-      title: Text(AppLocalizations.of(context)!.issues),
-      fetch: (page) async {
-        page = page ?? 1;
-        final auth = context.read<AuthModel>();
-        final res = await auth.fetchGitlabWithPage(
-            '/projects/$id/issues?state=opened&page=$page');
-        return ListPayload(
-          cursor: res.cursor,
-          hasMore: res.hasMore,
-          items:
-              (res.data as List).map((v) => GitlabIssue.fromJson(v)).toList(),
-        );
-      },
+    return ListScaffold(
+      title: AppBarTitle('Issues'),
+      viewModel: _viewModel,
       actionBuilder: () => ActionEntry(
         iconData: Octicons.plus,
-        url: '/gitlab/projects/$id/issues/new',
+        url: '/gitlab/projects/${widget.id}/issues/new',
       ),
       itemBuilder: (p) => IssueItem(
         author: p.author!.username,
         avatarUrl: p.author!.avatarUrl,
         commentCount: p.userNotesCount,
-        subtitle: '#${p.iid}',
+        subtitle: '#' + p.iid.toString(),
         title: p.title,
         updatedAt: p.updatedAt,
         labels: p.labels!.isEmpty
             ? null
             : Wrap(spacing: 4, runSpacing: 4, children: [
                 for (var label in p.labels!)
-                  HexColorTag(name: label, color: '428BCA')
+                  MyLabel(name: label, cssColor: '#428BCA')
               ]),
         url: '/gitlab/projects/${p.projectId}/issues/${p.iid}',
       ),

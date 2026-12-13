@@ -1,14 +1,13 @@
-import 'dart:async';
-
-import 'package:antd_mobile/antd_mobile.dart';
+import 'package:universal_io/io.dart';
 import 'package:fimber/fimber.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
+import 'package:fluro/fluro.dart';
+import 'package:git_touch/core/mvvm/observable_object.dart';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:git_touch/utils/utils.dart';
 import 'package:git_touch/widgets/action_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:universal_io/io.dart';
+import 'package:flutter/services.dart';
 
 class AppBrightnessType {
   static const followSystem = 0;
@@ -28,46 +27,51 @@ class AppMarkdownType {
 }
 
 class PickerItem<T> {
-  PickerItem(this.value, {required this.text});
   final T value;
   final String? text;
+  PickerItem(this.value, {required this.text});
 }
 
 class PickerGroupItem<T> {
+  final T value;
+  final List<PickerItem<T>> items;
+  final Function(T value)? onChange;
+  final Function(T value)? onClose;
+
   PickerGroupItem({
     required this.value,
     required this.items,
     this.onChange,
     this.onClose,
   });
-  final T value;
-  final List<PickerItem<T>> items;
-  final Function(T value)? onChange;
-  final Function(T value)? onClose;
-}
-
-class SelectorItem<T> {
-  SelectorItem({required this.value, required this.text});
-  T value;
-  String text;
 }
 
 // No animation. For replacing route
 // TODO: Go back
 class StaticRoute extends PageRouteBuilder {
+  final WidgetBuilder? builder;
   StaticRoute({this.builder})
       : super(
-          pageBuilder: (context, animation, secondaryAnimation) {
+          pageBuilder: (BuildContext context, Animation<double> animation,
+              Animation<double> secondaryAnimation) {
             return builder!(context);
           },
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          transitionsBuilder: (BuildContext context,
+              Animation<double> animation,
+              Animation<double> secondaryAnimation,
+              Widget child) {
             return child;
           },
         );
-  final WidgetBuilder? builder;
 }
 
-class ThemeModel with ChangeNotifier {
+/// App-level state (brightness mode, markdown engine, router) and
+/// the Material 3 dialog/sheet helpers. There is no custom theme
+/// or palette anymore: colors/typography come from the
+/// `ColorScheme`/`TextTheme` built in `app.dart`
+/// (`ColorScheme.fromSeed`, `Typography.material2021`), read by
+/// widgets through `Theme.of(context)`.
+class ThemeModel extends ObservableObject {
   String? markdownCss;
 
   Brightness systemBrightness = Brightness.light;
@@ -118,6 +122,9 @@ class ThemeModel with ChangeNotifier {
     // webview on macOS not working
     if (Platform.isMacOS) return true;
 
+    // webview_flutter has no Windows/Linux platform implementation
+    if (Platform.isWindows || Platform.isLinux) return true;
+
     // android webview has some issues, prefer flutter
     // https://github.com/git-touch/git-touch/issues/132
     if (Platform.isAndroid && markdown == null) return true;
@@ -126,23 +133,19 @@ class ThemeModel with ChangeNotifier {
     return markdown == AppMarkdownType.flutter;
   }
 
-  // supported languages
-  String? _locale;
-  String? get locale => _locale;
+  // Localization was removed from the app: no locale state.
 
-  Future<void> setLocale(String? v) async {
-    _locale = v;
-    final prefs = await SharedPreferences.getInstance();
-    if (v == null) {
-      await prefs.remove(StorageKeys.locale);
-    } else {
-      await prefs.setString(StorageKeys.locale, v);
-    }
-    notifyListeners();
-  }
+  final router = FluroRouter();
 
   Future<void> init() async {
-    markdownCss = await rootBundle.loadString('images/github-markdown.css');
+    // Optional asset: the build intentionally bundles no assets
+    // (see pubspec), so a missing CSS file must not fail startup.
+    // MarkdownWebView then renders plain unstyled HTML.
+    try {
+      markdownCss = await rootBundle.loadString('images/github-markdown.css');
+    } catch (_) {
+      markdownCss = '';
+    }
 
     final prefs = await SharedPreferences.getInstance();
 
@@ -155,29 +158,32 @@ class ThemeModel with ChangeNotifier {
     if (AppMarkdownType.values.contains(m)) {
       _markdown = m;
     }
-    final l = prefs.getString(StorageKeys.locale);
-    if (AppLocalizations.supportedLocales.any((v) => l == v.toString())) {
-      _locale = l;
-    }
-
     notifyListeners();
   }
 
-  Future<bool?> showConfirm(BuildContext context, Widget content) {
-    return showCupertinoDialog(
+  push(BuildContext context, String url, {bool replace = false}) {
+    // Fimber.d(url);
+    if (url.startsWith('/')) {
+      return router.navigateTo(
+        context,
+        url,
+        transition: TransitionType.material,
+        replace: replace,
+      );
+    } else {
+      launchUrl(url);
+    }
+  }
+
+  /// M3 alert dialog (replaces the old compat `MaterialAlertDialog`).
+  Future<void> showWarning(BuildContext context, String message) async {
+    await showDialog<void>(
       context: context,
       builder: (context) {
-        return CupertinoAlertDialog(
-          title: content,
+        return AlertDialog(
+          title: Text(message),
           actions: <Widget>[
-            CupertinoDialogAction(
-              isDefaultAction: true,
-              onPressed: () {
-                Navigator.pop(context, false);
-              },
-              child: const Text('cancel'),
-            ),
-            CupertinoDialogAction(
+            TextButton(
               child: const Text('OK'),
               onPressed: () {
                 Navigator.pop(context, true);
@@ -189,110 +195,160 @@ class ThemeModel with ChangeNotifier {
     );
   }
 
-  static Timer? _debounce;
-  String? _selectedItem;
-
-  showPicker(BuildContext context, PickerGroupItem<String?> groupItem) async {
-    await AntPopup.show(
+  /// M3 confirm dialog: Cancel / OK text buttons.
+  Future<bool?> showConfirm(BuildContext context, Widget content) {
+    return showDialog<bool>(
       context: context,
-      closeOnMaskClick: true,
-      builder: (context) {
-        return Column(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            Container(
-              alignment: Alignment.bottomCenter,
-              decoration: BoxDecoration(
-                color: AntTheme.of(context).colorBackground,
-                border: Border(
-                  bottom: BorderSide(
-                    color: AntTheme.of(context).colorBox,
-                    width: 0.0,
-                  ),
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: <Widget>[
-                  CupertinoButton(
-                    onPressed: () {
-                      Navigator.pop(context);
-                      _selectedItem = groupItem.value;
-                    },
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16.0,
-                      vertical: 5.0,
-                    ),
-                    child: const Text('Cancel'),
-                  ),
-                  CupertinoButton(
-                    onPressed: () {
-                      Navigator.pop(context);
-                      groupItem.onClose!(_selectedItem);
-                    },
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16.0,
-                      vertical: 5.0,
-                    ),
-                    child: const Text('Confirm'),
-                  )
-                ],
-              ),
+      builder: (BuildContext context) {
+        return AlertDialog(
+          content: content,
+          actions: <Widget>[
+            TextButton(
+              child: const Text('cancel'),
+              onPressed: () {
+                Navigator.pop(context, false);
+              },
             ),
-            SizedBox(
-              height: 216,
-              child: CupertinoPicker(
-                backgroundColor: AntTheme.of(context).colorBackground,
-                itemExtent: 40,
-                scrollController: FixedExtentScrollController(
-                    initialItem: groupItem.items
-                        .toList()
-                        .indexWhere((v) => v.value == groupItem.value)),
-                onSelectedItemChanged: (index) {
-                  _selectedItem = groupItem.items[index].value;
-
-                  if (groupItem.onChange != null) {
-                    if (_debounce?.isActive ?? false) {
-                      _debounce!.cancel();
-                    }
-
-                    _debounce = Timer(const Duration(milliseconds: 500), () {
-                      groupItem.onChange!(_selectedItem);
-                    });
-                  }
-                },
-                children: <Widget>[
-                  for (var v in groupItem.items)
-                    Text(v.text!,
-                        style:
-                            TextStyle(color: AntTheme.of(context).colorText)),
-                ],
-              ),
-            )
+            TextButton(
+              child: const Text('OK'),
+              onPressed: () {
+                Navigator.pop(context, true);
+              },
+            ),
           ],
         );
       },
     );
   }
 
-  showActions(BuildContext context, List<ActionItem> actionItems) async {
-    await AntActionSheet.show(
+  /// M3 picker: modal bottom sheet with a radio list (M3 has no
+  /// wheel picker; this replaces the old Cupertino-style
+  /// `MaterialPicker`). Tapping an item fires [PickerGroupItem.onChange]
+  /// immediately (live preview, as before); Confirm fires `onClose`
+  /// with the selection.
+  showPicker(BuildContext context, PickerGroupItem<String?> groupItem) async {
+    String? selected = groupItem.value;
+    final confirmed = await showModalBottomSheet<String?>(
       context: context,
-      extra: const Text('Actions'),
-      actions: [
-        for (final item in actionItems)
-          AntActionSheetAction(
-            text: Text(
-              item.text!,
-              style: TextStyle(
-                  color: item.danger ? AntTheme.of(context).colorDanger : null),
-            ),
-            onClick: () {
-              item.onTap?.call(context);
-            },
-            key: null,
-          ),
-      ],
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: <Widget>[
+                      TextButton(
+                        child: Text('Cancel'),
+                        onPressed: () {
+                          Navigator.pop(context);
+                        },
+                      ),
+                      TextButton(
+                        child: Text('Confirm'),
+                        onPressed: () {
+                          Navigator.pop(context, selected);
+                        },
+                      ),
+                    ],
+                  ),
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (var item in groupItem.items)
+                          ListTile(
+                            title: Text(item.text ?? ''),
+                            selected: selected == item.value,
+                            trailing: selected == item.value
+                                ? Icon(
+                                    Icons.check,
+                                    color:
+                                        Theme.of(context).colorScheme.primary,
+                                  )
+                                : null,
+                            onTap: () {
+                              setSheetState(() {
+                                selected = item.value;
+                              });
+                              if (groupItem.onChange != null) {
+                                groupItem.onChange!(item.value);
+                              }
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
     );
+
+    if (confirmed != null) {
+      groupItem.onClose?.call(confirmed);
+    }
+  }
+
+  /// M3 bottom-sheet action list (replaces the compat
+  /// `MaterialActionSheet`): `ListTile` rows, destructive items in
+  /// the scheme error color.
+  showActions(BuildContext context, List<ActionItem> actionItems) async {
+    final value = await showModalBottomSheet<int>(
+      context: context,
+      useSafeArea: true,
+      builder: (BuildContext context) {
+        final scheme = Theme.of(context).colorScheme;
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                child: Text(
+                  'Actions',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              for (var entry in actionItems.asMap().entries)
+                ListTile(
+                  leading: entry.value.iconData == null
+                      ? null
+                      : Icon(entry.value.iconData),
+                  title: Text(
+                    entry.value.text!,
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      color: entry.value.isDestructiveAction
+                          ? scheme.error
+                          : scheme.onSurface,
+                    ),
+                  ),
+                  onTap: () {
+                    Navigator.pop(context, entry.key);
+                  },
+                ),
+              const Divider(height: 1),
+              ListTile(
+                title: const Text('Cancel'),
+                onTap: () {
+                  Navigator.pop(context);
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (!context.mounted) return;
+    if (value != null) {
+      actionItems[value].onTap!(context);
+    }
   }
 }

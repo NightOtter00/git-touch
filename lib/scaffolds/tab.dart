@@ -1,17 +1,9 @@
-import 'package:flutter/cupertino.dart';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:git_touch/scaffolds/common.dart';
 import 'package:git_touch/scaffolds/utils.dart';
 
 class TabScaffold extends StatelessWidget {
-  const TabScaffold({
-    required this.title,
-    required this.body,
-    this.action,
-    required this.onRefresh,
-    required this.tabs,
-    required this.activeTab,
-    required this.onTabSwitch,
-  });
   final Widget title;
   final Widget body;
   final Widget? action;
@@ -20,33 +12,60 @@ class TabScaffold extends StatelessWidget {
   final int activeTab;
   final Function(int index) onTabSwitch;
 
+  TabScaffold({
+    required this.title,
+    required this.body,
+    this.action,
+    required this.onRefresh,
+    required this.tabs,
+    required this.activeTab,
+    required this.onTabSwitch,
+  });
+
+  Widget _buildTitle(BuildContext context) {
+    // M3 segmented button in the app bar (replaces the compat
+    // sliding segmented control).
+    return Row(
+      children: [
+        Expanded(
+          child: SegmentedButton<int>(
+            segments: tabs
+                .asMap()
+                .entries
+                .map((e) => ButtonSegment<int>(
+                      value: e.key,
+                      label: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text(e.value),
+                      ),
+                    ))
+                .toList(),
+            selected: <int>{activeTab},
+            showSelectedIcon: false,
+            onSelectionChanged: (selected) {
+              if (selected.isEmpty) return;
+              onTabSwitch(selected.first);
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return CommonScaffold(
-      title: DefaultTextStyle(
-        style: DefaultTextStyle.of(context).style.copyWith(fontSize: 14),
-        child: Row(
-          children: [
-            Expanded(
-              child: CupertinoSlidingSegmentedControl<int>(
-                groupValue: activeTab,
-                onValueChanged: (v) {
-                  if (v == null) return;
-                  onTabSwitch(v);
-                },
-                children: tabs.asMap().map((key, text) => MapEntry(
-                    key,
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Text(text),
-                    ))),
-              ),
-            ),
-          ],
-        ),
-      ),
+    final scaffold = CommonScaffold(
+      title: _buildTitle(context),
       body: RefreshWrapper(body: body, onRefresh: onRefresh),
-      // action: action, // TODO:
+      bottom: TabBar(
+        onTap: onTabSwitch,
+        tabs: tabs.map((text) => Tab(text: text.toUpperCase())).toList(),
+      ),
+    );
+
+    return DefaultTabController(
+      length: tabs.length,
+      child: scaffold,
     );
   }
 }

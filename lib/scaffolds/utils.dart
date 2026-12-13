@@ -1,40 +1,64 @@
-import 'package:flutter/cupertino.dart';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:git_touch/widgets/error_reload.dart';
 import 'package:git_touch/widgets/loading.dart';
 
-class RefreshWrapper extends StatelessWidget {
-  const RefreshWrapper({
-    required this.onRefresh,
-    required this.body,
-  });
+class RefreshWrapper extends StatefulWidget {
   final Widget body;
   final void Function() onRefresh;
 
+  RefreshWrapper({
+    required this.onRefresh,
+    required this.body,
+  });
+
+  @override
+  _RefreshWrapperState createState() => _RefreshWrapperState();
+}
+
+class _RefreshWrapperState extends State<RefreshWrapper> {
+  // Shared between the Scrollbar and the scroll view: without a
+  // matched controller the Scrollbar falls back to the
+  // PrimaryScrollController and asserts in debug builds
+  // ("Scrollbar's ScrollController has no ScrollPosition attached").
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return CupertinoScrollbar(
-      child: CustomScrollView(
-        slivers: <Widget>[
-          CupertinoSliverRefreshControl(
-              onRefresh: onRefresh as Future<void> Function()?),
-          SliverToBoxAdapter(child: body),
-        ],
+    return RefreshIndicator(
+      onRefresh: widget.onRefresh as Future<void> Function(),
+      child: Scrollbar(
+        controller: _controller,
+        child: CustomScrollView(
+          controller: _controller,
+          physics: AlwaysScrollableScrollPhysics(),
+          slivers: <Widget>[
+            SliverToBoxAdapter(child: widget.body),
+          ],
+        ),
       ),
     );
   }
 }
 
 class ErrorLoadingWrapper extends StatelessWidget {
-  const ErrorLoadingWrapper({
+  final String error;
+  final bool loading;
+  final void Function() reload;
+  final Widget? Function() bodyBuilder;
+
+  ErrorLoadingWrapper({
     required this.error,
     required this.loading,
     required this.reload,
     required this.bodyBuilder,
   });
-  final String error;
-  final bool loading;
-  final void Function() reload;
-  final Widget? Function() bodyBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +67,7 @@ class ErrorLoadingWrapper extends StatelessWidget {
     }
 
     if (loading) {
-      return const Loading();
+      return Loading();
     }
 
     return bodyBuilder()!;

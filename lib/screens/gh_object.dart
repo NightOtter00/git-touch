@@ -1,55 +1,67 @@
-import 'package:antd_mobile/antd_mobile.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/widgets.dart';
-import 'package:flutter_vector_icons/flutter_vector_icons.dart';
-import 'package:git_touch/models/auth.dart';
+
 import 'package:git_touch/scaffolds/refresh_stateful.dart';
 import 'package:git_touch/utils/utils.dart';
+import 'package:git_touch/viewmodels/gh_object_view_model.dart';
 import 'package:git_touch/widgets/action_entry.dart';
+import 'package:git_touch/widgets/app_bar_title.dart';
 import 'package:git_touch/widgets/blob_view.dart';
 import 'package:git_touch/widgets/object_tree.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:git_touch/models/auth.dart';
+import 'package:git_touch/widgets/table_view.dart';
 import 'package:github/github.dart';
 import 'package:provider/provider.dart';
 
-class GhObjectScreen extends StatelessWidget {
-  const GhObjectScreen(this.owner, this.name, this.ref, {this.path, this.raw});
+/// View for a repository file/tree. Fetching lives in
+/// [GhObjectViewModel]; this widget only creates it (once, in
+/// `initState`) and binds the payload to the tree/blob templates.
+class GhObjectScreen extends StatefulWidget {
   final String owner;
   final String name;
   final String ref;
   final String? path;
   final String? raw;
+  GhObjectScreen(this.owner, this.name, this.ref, {this.path, this.raw});
+
+  @override
+  _GhObjectScreenState createState() => _GhObjectScreenState();
+}
+
+class _GhObjectScreenState extends State<GhObjectScreen> {
+  late final GhObjectViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GhObjectViewModel(
+      context.read<AuthModel>(),
+      widget.owner,
+      widget.name,
+      widget.ref,
+      path: widget.path,
+      raw: widget.raw,
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return RefreshStatefulScaffold<RepositoryContents>(
+    final owner = widget.owner;
+    final name = widget.name;
+    final ref = widget.ref;
+    final path = widget.path;
+    return RefreshScaffold<RepositoryContents>(
       // canRefresh: !_isImage, // TODO:
-      title: Text(path ?? 'Files'),
-      fetch: () async {
-        // Do not request again for images
-        if (path != null &&
-            raw != null &&
-            ['png', 'jpg', 'jpeg', 'gif', 'webp'].contains(path!.ext)) {
-          return RepositoryContents(
-            file: GitHubFile(downloadUrl: raw, content: ''),
-          );
-        }
-
-        final suffix = path == null ? '' : '/$path';
-        final res = await context
-            .read<AuthModel>()
-            .ghClient
-            .repositories
-            .getContents(RepositorySlug(owner, name), suffix, ref: ref);
-        if (res.isDirectory) {
-          res.tree!.sort((a, b) {
-            return sortByKey('dir', a.type, b.type);
-          });
-        }
-        return res;
-      },
+      title: AppBarTitle(path ?? 'Files'),
+      viewModel: _viewModel,
       actionBuilder: (data, _) {
         if (data.isFile) {
-          return const ActionEntry(
+          return ActionEntry(
             iconData: Ionicons.cog,
             url: '/choose-code-theme',
           );
@@ -59,8 +71,8 @@ class GhObjectScreen extends StatelessWidget {
       },
       bodyBuilder: (data, _) {
         if (data.isDirectory) {
-          return AntList(
-            children: data.tree!.map((v) {
+          return TableView(
+            items: data.tree!.map((v) {
               // if (item.type == 'commit') return null;
               final uri = Uri(
                 path: '/github/$owner/$name/blob/$ref',
@@ -69,14 +81,14 @@ class GhObjectScreen extends StatelessWidget {
                   ...(v.downloadUrl == null ? {} : {'raw': v.downloadUrl}),
                 },
               ).toString();
-              return createObjectTreeItem(
+              return ObjectTreeItem(
                 name: v.name ?? '',
                 type: v.type ?? '',
                 url: uri.toString(),
                 downloadUrl: v.downloadUrl,
                 size: v.type == 'file' ? v.size : null,
               );
-            }).toList(),
+            }),
           );
         } else {
           // TODO: Markdown base path

@@ -1,28 +1,28 @@
-import 'package:antd_mobile/antd_mobile.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/widgets.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
-import 'package:flutter_vector_icons/flutter_vector_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
 import 'package:git_touch/models/github.dart';
-import 'package:git_touch/utils/utils.dart';
-import 'package:git_touch/widgets/avatar.dart';
-import 'package:git_touch/widgets/branch_name.dart';
+import 'package:git_touch/models/theme.dart';
 import 'package:git_touch/widgets/issue_icon.dart';
-import 'package:git_touch/widgets/link.dart';
+import 'package:provider/provider.dart';
 import 'package:timeago/timeago.dart' as timeago;
+import 'avatar.dart';
+import '../widgets/link.dart';
+import '../utils/utils.dart';
 
 class EventItem extends StatelessWidget {
-  const EventItem(this.e);
   final GithubEvent e;
 
+  EventItem(this.e);
+
   InlineSpan _buildLinkSpan(BuildContext context, String? text, String? url) {
+    final theme = Provider.of<ThemeModel>(context);
     return TextSpan(
       text: text,
-      style: TextStyle(color: AntTheme.of(context).colorPrimary),
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.primary),
       recognizer: TapGestureRecognizer()
         ..onTap = () {
-          context.pushUrl(url!);
+          theme.push(context, url!);
         },
     );
   }
@@ -43,7 +43,8 @@ class EventItem extends StatelessWidget {
     required List<InlineSpan> spans,
     Widget? card,
   }) {
-    return AntListItem(
+    return Container(
+      padding: CommonStyle.padding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -52,18 +53,15 @@ class EventItem extends StatelessWidget {
             children: <Widget>[
               Avatar(
                   url: e.actor!.avatarUrl,
-                  linkUrl: '/github/${e.actor!.login!}'),
-              const SizedBox(width: 10),
+                  linkUrl: '/github/' + e.actor!.login!),
+              SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                  children: join(SizedBox(height: 6), [
                     Text.rich(
                       TextSpan(
-                        style: TextStyle(
-                          fontSize: 17,
-                          color: AntTheme.of(context).colorText,
-                        ),
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Theme.of(context).colorScheme.onSurface),
                         children: [
                           _buildLinkSpan(context, e.actor!.login,
                               '/github/${e.actor!.login}'),
@@ -75,14 +73,11 @@ class EventItem extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(timeago.format(e.createdAt!),
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: AntTheme.of(context).colorWeak,
-                            )),
+                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                       ],
                     ),
                     if (card != null) card
-                  ].withSeparator(const SizedBox(height: 6)),
+                  ]),
                 ),
               ),
             ],
@@ -97,62 +92,62 @@ class EventItem extends StatelessWidget {
       context: context,
       spans: [
         TextSpan(
-          text: ' ${e.type!}',
-          style: TextStyle(color: AntTheme.of(context).colorPrimary),
+          text: ' ' + e.type!,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.primary),
         )
       ],
-      card: Text(
-          '${e.type} ${AppLocalizations.of(context)!.timelineTypeNotImplemented}'),
+      card: Text('Woops, ${e.type} not implemented yet'),
     );
   }
 
   Widget _buildCommitsCard(BuildContext context) {
+    // The REST events API may omit payload.commits on PushEvent
+    // (and before/head/ref can be missing), so never force them.
+    final commits = e.payload?.commits ?? const <GithubEventCommit>[];
+    final before = e.payload?.before;
+    final head = e.payload?.head;
+    final ref = e.payload?.ref;
     return LinkWidget(
-      url:
-          '/github/${e.repoOwner}/${e.repoName}/compare/${e.payload!.before}/${e.payload!.head}',
+      url: (before == null || head == null)
+          ? null
+          : '/github/${e.repoOwner}/${e.repoName}/compare/$before/$head',
       child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: const BoxDecoration(
-            color: Color(0xffcccccc),
+        padding: EdgeInsets.all(12),
+        decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.all(Radius.circular(4))),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text.rich(
               TextSpan(
-                style: TextStyle(
-                    color: AntTheme.of(context).colorText, fontSize: 15),
+                style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.onSurface),
                 children: [
                   TextSpan(
-                      text:
-                          '${AppLocalizations.of(context)!.nCommitsTo(e.payload!.commits!.length)} '),
+                      text: commits.length.toString() + ' commits to '),
                   WidgetSpan(
-                    child: BranchName(
-                        e.payload!.ref!.replaceFirst('refs/heads/', '')),
+                    child: BranchChip(
+                        ref?.replaceFirst('refs/heads/', '') ?? ''),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 8),
-            ...e.payload!.commits!.map((commit) {
+            SizedBox(height: 8),
+            ...commits.map((commit) {
+              final sha = commit.sha ?? '';
               return Row(
                 children: <Widget>[
                   Text(
-                    commit.sha!.substring(0, 7),
-                    style: TextStyle(
-                      color: AntTheme.of(context).colorPrimary,
-                      fontSize: 15,
-                      fontFamily: CommonStyle.monospace,
-                    ),
+                    sha.length > 7 ? sha.substring(0, 7) : sha,
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.primary, fontFamily: CommonStyle.monospace),
                   ),
-                  const SizedBox(width: 6),
+                  SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      commit.message!,
+                      commit.message ?? '',
                       overflow: TextOverflow.ellipsis,
                       maxLines: 1,
-                      style: TextStyle(
-                          color: AntTheme.of(context).colorText, fontSize: 15),
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.onSurface),
                     ),
                   )
                 ],
@@ -166,34 +161,33 @@ class EventItem extends StatelessWidget {
 
   // Todo: Add a screen for the url
   Widget _buildCommitCommentCard(BuildContext context) {
+    final comment = e.payload?.comment;
+    final commitId = comment?.commitId ?? '';
     return LinkWidget(
-      url: e.payload!.comment!.htmlUrl,
+      url: comment?.htmlUrl,
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(12),
         decoration: BoxDecoration(
-            color: AntTheme.of(context).colorBox,
-            borderRadius: const BorderRadius.all(Radius.circular(4))),
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.all(Radius.circular(4))),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: <Widget>[
                 Text(
-                  e.payload!.comment!.commitId!.substring(0, 7),
-                  style: TextStyle(
-                    color: AntTheme.of(context).colorPrimary,
-                    fontSize: 15,
-                    fontFamily: CommonStyle.monospace,
-                  ),
+                  commitId.length > 7
+                      ? commitId.substring(0, 7)
+                      : commitId,
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.primary, fontFamily: CommonStyle.monospace),
                 ),
-                const SizedBox(width: 6),
+                SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    e.payload!.comment!.body!,
+                    comment?.body ?? '',
                     overflow: TextOverflow.ellipsis,
                     maxLines: 1,
-                    style: TextStyle(
-                        color: AntTheme.of(context).colorText, fontSize: 15),
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.onSurface),
                   ),
                 )
               ],
@@ -228,25 +222,21 @@ class EventItem extends StatelessWidget {
       url:
           '/github/${e.repoOwner}/${e.repoName}/${isPullRequest ? 'pull' : 'issues'}/${issue.number}',
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(12),
         decoration: BoxDecoration(
-            color: AntTheme.of(context).colorBox,
-            borderRadius: const BorderRadius.all(Radius.circular(4))),
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.all(Radius.circular(4))),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+          children: join(SizedBox(height: 6), [
             Row(
               children: <Widget>[
                 IssueIcon(state, size: 20),
-                const SizedBox(width: 4),
+                SizedBox(width: 4),
                 Expanded(
                   child: Text(
-                    '#${issue.number} ${issue.title!}',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w500,
-                      fontSize: 17,
-                      color: AntTheme.of(context).colorText,
-                    ),
+                    '#' + issue.number.toString() + ' ' + issue.title!,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500, color: Theme.of(context).colorScheme.onSurface),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -257,36 +247,29 @@ class EventItem extends StatelessWidget {
                 body,
                 overflow: TextOverflow.ellipsis,
                 maxLines: 3,
-                style: TextStyle(
-                    color: AntTheme.of(context).colorTextSecondary,
-                    fontSize: 15),
+                style:
+                    Theme.of(context).textTheme.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             Row(
               children: <Widget>[
                 Avatar(url: issue.user!.avatarUrl, size: AvatarSize.extraSmall),
-                const SizedBox(width: 8),
+                SizedBox(width: 8),
                 Text(issue.user!.login!,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: AntTheme.of(context).colorWeak,
-                    )),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                 Expanded(child: Container()),
                 if (issue.comments != null) ...[
                   Icon(
                     Octicons.comment,
                     size: 14,
-                    color: AntTheme.of(context).colorWeak,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
-                  const SizedBox(width: 4),
+                  SizedBox(width: 4),
                   Text(issue.comments.toString(),
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: AntTheme.of(context).colorWeak,
-                      )),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                 ]
               ],
             )
-          ].withSeparator(const SizedBox(height: 6)),
+          ]),
         ),
       ),
     );
@@ -301,27 +284,24 @@ class EventItem extends StatelessWidget {
         return _buildItem(context: context, spans: [
           TextSpan(
               text:
-                  '${AppLocalizations.of(context)!.checkRunEventMessage(e.payload!.action!, e.payload!.checkRun!.name!)} '),
+                  ' ${e.payload!.action} a check run for ${e.payload!.checkRun!.name} '),
         ]);
       case 'CheckSuiteEvent':
         // Needs checks permission
-        var conclusion = '';
+        String conclusion = "";
         switch (e.payload!.checkSuite!.conclusion) {
           case 'success':
           case 'failure':
-            conclusion =
-                '${AppLocalizations.of(context)!.checkSuiteEventConclusionMessage(e.payload!.checkSuite!.conclusion!)} ';
+            conclusion = 'it is a ' + e.payload!.checkSuite!.conclusion!;
             break;
           case 'neutral':
           case 'cancelled':
           case 'timed_out':
           case 'stale':
-            conclusion =
-                '${AppLocalizations.of(context)!.checkSuiteEventConclusionMessage(e.payload!.checkSuite!.conclusion!)} ';
+            conclusion = 'it is ' + e.payload!.checkSuite!.conclusion!;
             break;
           case 'action_required':
-            conclusion =
-                ' ${AppLocalizations.of(context)!.actionRequiredConclusion}';
+            conclusion = ' it requires more action';
             break;
         }
         return _buildItem(
@@ -329,25 +309,22 @@ class EventItem extends StatelessWidget {
           spans: [
             TextSpan(
                 text:
-                    ' ${AppLocalizations.of(context)!.checkSuiteEventMessage(e.payload!.action!)} $conclusion'),
+                    ' ${e.payload!.action} the check suite and the conclusion is that $conclusion'),
           ],
         );
       case 'CommitCommentEvent':
         return _buildItem(
           context: context,
           spans: [
-            TextSpan(
-                text:
-                    ' ${AppLocalizations.of(context)!.commitCommentEventMessage} '),
+            TextSpan(text: ' commented on a commit '),
+            TextSpan(text: ' at '),
             _buildRepo(context),
           ],
           card: _buildCommitCommentCard(context),
         );
       case 'ContentReferenceEvent':
         return _buildItem(context: context, spans: [
-          TextSpan(
-              text:
-                  ' ${AppLocalizations.of(context)!.contentReferenceEventMessage(e.payload!.action!)} '),
+          TextSpan(text: ' ${e.payload!.action} a content reference at '),
           _buildLinkSpan(context, e.payload!.contentReference!.reference,
               e.payload!.contentReference!.reference),
         ]);
@@ -355,9 +332,10 @@ class EventItem extends StatelessWidget {
         return _buildItem(
           context: context,
           spans: <InlineSpan>[
+            TextSpan(text: ' created a ${e.payload!.refType}'),
             TextSpan(
                 text:
-                    ' ${AppLocalizations.of(context)!.createdEventMessage(e.payload!.refType!, e.payload!.ref ?? '')}'),
+                    '${e.payload!.ref == null ? '' : ' ' + e.payload!.ref! + ' at'} '),
             _buildRepo(context),
           ],
         );
@@ -365,9 +343,10 @@ class EventItem extends StatelessWidget {
         return _buildItem(
           context: context,
           spans: <InlineSpan>[
+            TextSpan(text: ' deleted the ${e.payload!.refType}'),
             TextSpan(
                 text:
-                    ' ${AppLocalizations.of(context)!.deletedEventMessage(e.payload!.refType!, e.payload!.ref ?? '')}'),
+                    '${e.payload!.ref == null ? '' : ' ' + e.payload!.ref! + ' at'} '),
             _buildRepo(context),
           ],
         );
@@ -377,72 +356,71 @@ class EventItem extends StatelessWidget {
         return _buildItem(
           context: context,
           spans: [
-            TextSpan(text: ' ${AppLocalizations.of(context)!.forked} '),
+            TextSpan(text: ' forked '),
             _buildRepo(context, '$forkeeOwner/$forkeeName'),
-            TextSpan(text: ' ${AppLocalizations.of(context)!.from} '),
+            TextSpan(text: ' from '),
             _buildRepo(context),
           ],
         );
       case 'GollumEvent':
-        var pageNamesCreated = '';
-        var pageNamesEdited = '';
-        for (final page in e.payload!.pages!) {
-          if (page.action == 'edited') {
-            pageNamesEdited += ', ${page.pageName!}';
+        String pageNamesCreated = "";
+        String pageNamesEdited = "";
+        for (GithubPagesItem page in e.payload!.pages!) {
+          if (page.action == "edited") {
+            pageNamesEdited += ", " + page.pageName!;
           } else {
-            pageNamesCreated += ', ${page.pageName!}';
+            pageNamesCreated += ", " + page.pageName!;
           }
         }
-        if (pageNamesCreated.isNotEmpty) {
-          pageNamesCreated =
-              ' ${AppLocalizations.of(context)!.createdPages(pageNamesCreated)}';
+        if (pageNamesCreated.length > 0) {
+          pageNamesCreated = " created the pages: \n" + pageNamesCreated + "\n";
         }
-        if (pageNamesEdited.isNotEmpty) {
-          pageNamesEdited =
-              ' ${AppLocalizations.of(context)!.editedPages(pageNamesEdited)}';
+        if (pageNamesEdited.length > 0) {
+          pageNamesEdited = " edited the pages: \n" + pageNamesEdited + "\n";
         }
 
         return _buildItem(
             context: context,
             spans: [TextSpan(text: ' $pageNamesCreated\n$pageNamesEdited ')]);
       case 'InstallationEvent':
-        var action = e.payload!.action;
+        String? action = e.payload!.action;
         if (action == 'new_permissions_accepted') {
-          action = AppLocalizations.of(context)!.newPermissionsAccepted;
+          action = "new permission were accepted for";
         }
         return _buildItem(
           context: context,
           spans: [
             TextSpan(
                 text:
-                    ' $action ${AppLocalizations.of(context)!.forGithubAppWithId(e.payload!.installation!.id.toString())}'),
+                    ' $action for the Github App with id ${e.payload!.installation!.id}'),
           ],
         );
       case 'InstallationRepositoriesEvent':
-        final repositoriesAdded = e.payload!.installation!.repositoriesAdded!;
-        final repositoriesRemoved =
+        List<GithubNotificationItemRepo> repositoriesAdded =
+            e.payload!.installation!.repositoriesAdded!;
+        List<GithubNotificationItemRepo> repositoriesRemoved =
             e.payload!.installation!.repositoriesRemoved!;
-        var addedRepos = '';
-        var removedRepos = '';
-        for (final repo in repositoriesAdded) {
-          addedRepos += '${repo.fullName!}, ';
+        String addedRepos = "";
+        String removedRepos = "";
+        for (GithubNotificationItemRepo repo in repositoriesAdded) {
+          addedRepos += repo.fullName! + ", ";
         }
-        for (final repo in repositoriesRemoved) {
-          removedRepos += '${repo.fullName!}, ';
+        for (GithubNotificationItemRepo repo in repositoriesRemoved) {
+          removedRepos += repo.fullName! + ", ";
         }
-        var finalListOfRepos = '';
-        if (addedRepos != '') {
-          finalListOfRepos +=
-              '${AppLocalizations.of(context)!.wereAddedTo(addedRepos, e.payload!.installation!.id.toString())}\n ';
+        String finalListOfRepos = "";
+        if (addedRepos != "") {
+          finalListOfRepos += addedRepos + " were added to\n ";
         }
-        if (removedRepos != '') {
-          finalListOfRepos +=
-              '$removedRepos ${AppLocalizations.of(context)!.wereRemovedFrom(removedRepos, e.payload!.installation!.id.toString())}';
+        if (removedRepos != "") {
+          finalListOfRepos += removedRepos + " were removed from";
         }
         return _buildItem(
           context: context,
           spans: [
-            TextSpan(text: finalListOfRepos),
+            TextSpan(
+                text:
+                    ' $finalListOfRepos the installation id ${e.payload!.installation!.id} '),
           ],
         );
       case 'IssueCommentEvent':
@@ -451,13 +429,13 @@ class EventItem extends StatelessWidget {
           spans: [
             TextSpan(
                 text:
-                    ' ${AppLocalizations.of(context)!.commentedOn} ${e.payload!.issue!.isPullRequestComment ? 'pull request' : 'issue'} '),
+                    ' commented on ${e.payload!.issue!.isPullRequestComment ? 'pull request' : 'issue'} '),
             _buildIssue(
               context,
               e.payload!.issue!.number,
               isPullRequest: e.payload!.issue!.isPullRequestComment,
             ),
-            TextSpan(text: ' ${AppLocalizations.of(context)!.at} '),
+            TextSpan(text: ' at '),
             _buildRepo(context),
           ],
           card: _buildIssueCard(
@@ -472,38 +450,31 @@ class EventItem extends StatelessWidget {
         return _buildItem(
           context: context,
           spans: [
-            TextSpan(
-                text:
-                    ' ${e.payload!.action} ${AppLocalizations.of(context)!.issue} '),
+            TextSpan(text: ' ${e.payload!.action} issue '),
             _buildIssue(context, issue.number),
-            TextSpan(text: ' ${AppLocalizations.of(context)!.at} '),
+            TextSpan(text: ' at '),
             _buildRepo(context),
           ],
           card: _buildIssueCard(context, issue, issue.body),
         );
       case 'MarketplacePurchaseEvent':
         final action = e.payload!.action;
-        String? messageToDisplay;
+        var messageToDisplay;
         switch (action) {
-          case 'purchased':
-            messageToDisplay =
-                AppLocalizations.of(context)!.purchasedMarketplacePlan;
+          case "purchased":
+            messageToDisplay = "purchased a Marketplace Plan";
             break;
-          case 'cancelled':
-            messageToDisplay =
-                AppLocalizations.of(context)!.cancelledMarketplacePlan;
+          case "cancelled":
+            messageToDisplay = "cancelled their Marketplace Plan";
             break;
-          case 'pending_change':
-            messageToDisplay =
-                AppLocalizations.of(context)!.pendingMarketplacePlan;
+          case "pending_change":
+            messageToDisplay = " Marketplace Plan is pending change";
             break;
-          case 'pending_change_cancelled':
-            messageToDisplay =
-                AppLocalizations.of(context)!.pendingChangeCancelled;
+          case "pending_change_cancelled":
+            messageToDisplay = " Pending Marketplace Plan was cancelled";
             break;
-          case 'changed':
-            messageToDisplay =
-                AppLocalizations.of(context)!.changedMarketplacePlan;
+          case "changed":
+            messageToDisplay = " changed their Marketplace Plan";
             break;
         }
         return _buildItem(
@@ -522,22 +493,21 @@ class EventItem extends StatelessWidget {
           spans: [
             TextSpan(
                 text:
-                    ' ${AppLocalizations.of(context)!.was} ${e.payload!.action} ${action == 'added' ? AppLocalizations.of(context)!.to : AppLocalizations.of(context)!.from} '),
+                    ' was ${e.payload!.action} ${action == 'added' ? 'to' : 'from'} '),
             _buildRepo(context),
           ],
         );
       case 'ProjectCardEvent':
-        var action = e.payload!.action;
+        String? action = e.payload!.action;
         if (action == 'converted') {
-          action = ' ${AppLocalizations.of(context)!.convertProjectCard} ';
+          action = ' converted the project card into an issue ';
         } else {
-          action =
-              '${action!} ${AppLocalizations.of(context)!.theProjectCard} ';
+          action = action! + ' the project card ';
         }
         return _buildItem(
           context: context,
           spans: [
-            TextSpan(text: ' $action ${AppLocalizations.of(context)!.at} '),
+            TextSpan(text: ' $action at '),
             _buildRepo(context),
           ],
         );
@@ -545,22 +515,22 @@ class EventItem extends StatelessWidget {
         return _buildItem(context: context, spans: [
           TextSpan(
               text:
-                  ' ${AppLocalizations.of(context)!.projectColumnEventMessage(e.payload!.action!, e.payload!.projectColumn!.name!)} '),
+                  ' ${e.payload!.action} the project column ${e.payload!.projectColumn!.name} at '),
           _buildRepo(context),
         ]);
       case 'ProjectEvent':
         return _buildItem(context: context, spans: [
           TextSpan(
               text:
-                  ' ${AppLocalizations.of(context)!.projectEventMessage(e.payload!.action!, e.payload!.project!.name!)}} '),
+                  ' ${e.payload!.action} the project ${e.payload!.project!.name} '),
         ]);
       case 'PublicEvent':
         return _buildItem(
           context: context,
           spans: [
-            TextSpan(text: ' ${AppLocalizations.of(context)!.made} '),
+            TextSpan(text: ' made '),
             _buildRepo(context),
-            TextSpan(text: ' ${AppLocalizations.of(context)!.public}'),
+            TextSpan(text: ' public'),
           ],
         );
       case 'PullRequestEvent':
@@ -568,11 +538,9 @@ class EventItem extends StatelessWidget {
         return _buildItem(
           context: context,
           spans: [
-            TextSpan(
-                text:
-                    ' ${AppLocalizations.of(context)!.pullRequestEventMessage(e.payload!.action!)} '),
+            TextSpan(text: ' ${e.payload!.action} pull request '),
             _buildIssue(context, pr.number, isPullRequest: true),
-            TextSpan(text: ' ${AppLocalizations.of(context)!.at} '),
+            TextSpan(text: ' at '),
             _buildRepo(context),
           ],
           card: _buildIssueCard(context, pr, pr.body, isPullRequest: true),
@@ -580,11 +548,9 @@ class EventItem extends StatelessWidget {
       case 'PullRequestReviewEvent':
         final pr = e.payload!.pullRequest!;
         return _buildItem(context: context, spans: [
-          TextSpan(
-              text:
-                  ' ${AppLocalizations.of(context)!.pullRequestReviewEventMessage(e.payload!.action!)} '),
+          TextSpan(text: ' ${e.payload!.action} the pull request review '),
           _buildIssue(context, pr.number, isPullRequest: true),
-          TextSpan(text: ' ${AppLocalizations.of(context)!.at} '),
+          TextSpan(text: ' at '),
           _buildRepo(context),
         ]);
       case 'PullRequestReviewCommentEvent':
@@ -592,11 +558,9 @@ class EventItem extends StatelessWidget {
         return _buildItem(
           context: context,
           spans: [
-            TextSpan(
-                text:
-                    ' ${AppLocalizations.of(context)!.pullRequestReviewCommentEventMessage} '),
+            TextSpan(text: ' reviewed pull request '),
             _buildIssue(context, pr.number, isPullRequest: true),
-            TextSpan(text: ' ${AppLocalizations.of(context)!.at} '),
+            TextSpan(text: ' at '),
             _buildRepo(context),
           ],
           card: _buildIssueCard(context, pr, e.payload!.comment!.body,
@@ -605,20 +569,17 @@ class EventItem extends StatelessWidget {
       case 'PushEvent':
         return _buildItem(
           context: context,
-          spans: [
-            TextSpan(text: ' ${AppLocalizations.of(context)!.pushedTo} '),
-            _buildRepo(context)
-          ],
+          spans: [TextSpan(text: ' pushed to '), _buildRepo(context)],
           card: _buildCommitsCard(context),
         );
       case 'ReleaseEvent':
         return _buildItem(
           context: context,
           spans: [
-            TextSpan(text: '${AppLocalizations.of(context)!.released} '),
+            TextSpan(text: ' released '),
             _buildLinkSpan(context, e.payload!.release!.tagName,
                 e.payload!.release!.htmlUrl),
-            const TextSpan(text: ' at '),
+            TextSpan(text: ' at '),
             _buildRepo(context)
           ],
         );
@@ -628,23 +589,20 @@ class EventItem extends StatelessWidget {
         return _buildItem(context: context, spans: [
           TextSpan(
             text:
-                ' ${AppLocalizations.of(context)!.securityAlertInvolvingPackage(e.payload!.alert!.affectedPackageName!, e.payload!.alert!.affectedRange!, e.payload!.action!)}',
+                ' Security alert involving the package ${e.payload!.alert!.affectedPackageName} between versions ${e.payload!.alert!.affectedRange} was {e.payload.action}ed',
           )
         ]);
       case 'SecurityAdvisoryEvent':
         return _buildItem(context: context, spans: [
           TextSpan(
             text:
-                ' ${AppLocalizations.of(context)!.securityAdvisory(e.payload!.securityAdvisory!.summary!, e.payload!.action!)} ',
+                ' Security advisory regarding ${e.payload!.securityAdvisory!.summary} was ${e.payload!.action} ',
           )
         ]);
       case 'WatchEvent':
         return _buildItem(
           context: context,
-          spans: [
-            TextSpan(text: ' ${AppLocalizations.of(context)!.starred} '),
-            _buildRepo(context)
-          ],
+          spans: [TextSpan(text: ' starred '), _buildRepo(context)],
         );
       default:
         return _buildDefaultItem(context);

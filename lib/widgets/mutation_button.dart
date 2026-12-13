@@ -1,25 +1,33 @@
-import 'package:antd_mobile/antd_mobile.dart';
-import 'package:flutter/cupertino.dart';
 
+import 'package:material_ui/material_ui.dart';
+import 'package:git_touch/models/theme.dart';
+import 'package:provider/provider.dart';
+
+/// M3 toggle-style button: filled when active, outlined when not.
 class MutationButton extends StatelessWidget {
-  const MutationButton({
-    super.key,
-    this.active = false,
-    required this.text,
-    required this.onTap,
-  });
-  final bool active;
+  final bool? active;
   final String text;
-  final VoidCallback onTap;
+  final String? url;
+  final VoidCallback? onTap;
+
+  MutationButton({
+    required this.active,
+    required this.text,
+    this.url,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return AntButton(
-      color: AntTheme.of(context).colorPrimary,
-      fill: active ? AntButtonFill.solid : AntButtonFill.outline,
-      shape: AntButtonShape.rounded,
-      onClick: onTap,
-      child: Text(text),
-    );
+    final themeModel = Provider.of<ThemeModel>(context);
+    void handleTap() {
+      if (onTap != null) onTap!();
+      if (url != null) themeModel.push(context, url!);
+    }
+
+    if (active!) {
+      return FilledButton(onPressed: handleTap, child: Text(text));
+    }
+    return OutlinedButton(onPressed: handleTap, child: Text(text));
   }
 }

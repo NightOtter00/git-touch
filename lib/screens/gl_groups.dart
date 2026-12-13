@@ -1,28 +1,39 @@
-import 'package:flutter/widgets.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:git_touch/models/auth.dart';
-import 'package:git_touch/models/gitlab.dart';
 import 'package:git_touch/scaffolds/list_stateful.dart';
+import 'package:git_touch/viewmodels/gl_groups_view_model.dart';
+import 'package:git_touch/widgets/app_bar_title.dart';
 import 'package:git_touch/widgets/user_item.dart';
 import 'package:provider/provider.dart';
 
-class GlGroupsScreenn extends StatelessWidget {
+/// View for the groups list. Fetching lives in
+/// [GlGroupsViewModel]; this widget only creates it (once, in
+/// `initState`) and binds the item template.
+class GlGroupsScreenn extends StatefulWidget {
+  @override
+  _GlGroupsScreennState createState() => _GlGroupsScreennState();
+}
+
+class _GlGroupsScreennState extends State<GlGroupsScreenn> {
+  late final GlGroupsViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GlGroupsViewModel(context.read<AuthModel>());
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return ListStatefulScaffold<GitlabGroup, int>(
-      title: Text(AppLocalizations.of(context)!.groups),
-      fetch: (page) async {
-        page = page ?? 1;
-        final auth = context.read<AuthModel>();
-        final res = await auth.fetchGitlabWithPage('/groups?page=$page');
-        return ListPayload(
-          cursor: res.cursor,
-          hasMore: res.hasMore,
-          items: <GitlabGroup>[
-            for (var v in res.data) GitlabGroup.fromJson(v),
-          ],
-        );
-      },
+    return ListScaffold(
+      title: AppBarTitle('Groups'),
+      viewModel: _viewModel,
       itemBuilder: (v) {
         return UserItem.gitlabGroup(
           avatarUrl: v.avatarUrl,

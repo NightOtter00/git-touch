@@ -1,104 +1,181 @@
-import 'package:antd_mobile/antd_mobile.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/widgets.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
-import 'package:flutter_vector_icons/flutter_vector_icons.dart';
-import 'package:git_touch/models/auth.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:git_touch/models/github_rest.dart';
 import 'package:git_touch/scaffolds/refresh_stateful.dart';
 import 'package:git_touch/utils/utils.dart';
-import 'package:git_touch/widgets/action_button.dart';
+import 'package:git_touch/viewmodels/gh_user_view_model.dart';
 import 'package:git_touch/widgets/action_entry.dart';
-import 'package:git_touch/widgets/avatar.dart';
-import 'package:git_touch/widgets/contribution.dart';
-import 'package:git_touch/widgets/entry_item.dart';
+import 'package:git_touch/widgets/app_bar_title.dart';
 import 'package:git_touch/widgets/mutation_button.dart';
-import 'package:git_touch/widgets/repo_item.dart';
+import 'package:git_touch/widgets/entry_item.dart';
+import 'package:git_touch/widgets/repository_item.dart';
+import 'package:git_touch/widgets/table_view.dart';
 import 'package:git_touch/widgets/text_with_at.dart';
+import 'package:git_touch/models/auth.dart';
 import 'package:git_touch/widgets/user_header.dart';
-import 'package:go_router/go_router.dart';
-import 'package:gql_github/user.data.gql.dart';
-import 'package:gql_github/user.req.gql.dart';
-import 'package:intl/intl.dart';
-import 'package:maps_launcher/maps_launcher.dart';
 import 'package:provider/provider.dart';
-
-class _SponsorItem extends StatelessWidget {
-  const _SponsorItem({
-    required this.count,
-    required this.login,
-    required this.nodes,
-    required this.sponsoring,
-  });
-  final int count;
-  final String login;
-  final Iterable<GSponsorConnectionParts_nodes> nodes;
-  final bool sponsoring;
-
-  @override
-  Widget build(BuildContext context) {
-    return AntListItem(
-      prefix: Icon(sponsoring ? Octicons.heart : Octicons.heart_fill),
-      extra: Text(count.toString()),
-      onClick: () {
-        context.pushUrl(sponsoring
-            ? 'https://github.com/$login?tab=sponsoring'
-            : 'https://github.com/sponsors/$login#sponsors');
-      },
-      child: Row(
-        children: [
-          Text(toBeginningOfSentenceCase(
-              sponsoring ? 'sponsoring' : 'sponsors')!),
-          const Spacer(),
-          for (final sponsor in nodes) ...[
-            const SizedBox(width: 6),
-            Avatar(
-              square: sponsor.G__typename != 'User',
-              url: (sponsor as dynamic).avatarUrl, // TODO: same key here
-              size: AvatarSize.small,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
+import 'package:git_touch/widgets/action_button.dart';
 
 class _Repos extends StatelessWidget {
-  _Repos(final Iterable<GRepoParts> pinned, final Iterable<GRepoParts>? repos)
-      : title =
-            pinned.isNotEmpty ? 'pinned repositories' : 'popular repositories',
-        repos = pinned.isNotEmpty ? pinned : repos;
-  final String title;
-  final Iterable<GRepoParts>? repos;
+  final Iterable<GhRepoItem> repos;
+
+  _Repos(this.repos);
 
   @override
   Widget build(BuildContext context) {
-    return AntList(
-      header: Text(title),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final v in repos!)
-          RepoItem.gh(
-            owner: v.owner.login,
-            avatarUrl: v.owner.avatarUrl,
-            name: v.name,
-            description: v.description,
-            starCount: v.stargazers.totalCount,
-            forkCount: v.forks.totalCount,
-            primaryLanguageName: v.primaryLanguage?.name,
-            primaryLanguageColor: v.primaryLanguage?.color,
-            isPrivate: v.isPrivate,
-            isFork: v.isFork,
-          ),
+        TableViewHeader('popular repositories'),
+        ...join(
+          CommonStyle.border,
+          repos.map((v) {
+            return RepositoryItem.gh(
+              owner: v.owner.login,
+              avatarUrl: v.owner.avatarUrl,
+              name: v.name,
+              description: v.description,
+              starCount: v.starCount,
+              forkCount: v.forkCount,
+              primaryLanguageName: v.languageName,
+              primaryLanguageColor: v.languageColor,
+              isPrivate: v.isPrivate,
+              isFork: v.isFork,
+            );
+          }).toList(),
+        ),
       ],
     );
   }
 }
 
 class _User extends StatelessWidget {
-  const _User(this.p, {this.isViewer = false, this.rightWidgets = const []});
-  final GUserParts p;
+  final GhUserProfile? p;
   final bool isViewer;
   final List<Widget> rightWidgets;
+  const _User(this.p, {this.isViewer = false, this.rightWidgets = const []});
+
+  @override
+  Widget build(BuildContext context) {
+    final login = p!.login;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        UserHeader(
+          avatarUrl: p!.avatarUrl,
+          name: p!.name,
+          login: p!.login,
+          createdAt: p!.createdAt,
+          bio: p!.bio,
+          isViewer: isViewer,
+          rightWidgets: rightWidgets,
+        ),
+        CommonStyle.border,
+        Row(children: [
+          EntryItem(
+            count: p!.publicRepos,
+            text: 'Repositories',
+            url: '/github/$login?tab=repositories',
+          ),
+          EntryItem(
+            count: p!.starredCount,
+            text: 'Stars',
+            url: '/github/$login?tab=stars',
+          ),
+          EntryItem(
+            count: p!.followers,
+            text: 'Followers',
+            url: '/github/$login?tab=followers',
+          ),
+          EntryItem(
+            count: p!.following,
+            text: 'Following',
+            url: '/github/$login?tab=following',
+          ),
+        ]),
+        CommonStyle.border,
+        TableView(
+          items: [
+            if (isViewer) ...[
+              TableViewItem(
+                leftIconData: Ionicons.cog,
+                text: Text('Settings'),
+                url: '/settings',
+              ),
+              TableViewItem(
+                leftIconData: Ionicons.information_circle_outline,
+                text: Text('About'),
+                url: '/about',
+              ),
+            ],
+            TableViewItem(
+              leftIconData: Octicons.rss,
+              text: Text('Events'),
+              url: '/github/$login?tab=events',
+            ),
+            TableViewItem(
+              leftIconData: Octicons.book,
+              text: Text('Gists'),
+              url: '/github/$login?tab=gists',
+            ),
+            TableViewItem(
+              leftIconData: Octicons.home,
+              text: Text('Organizations'),
+              url: '/github/$login?tab=organizations',
+            ),
+            if (isNotNullOrEmpty(p!.company))
+              TableViewItem(
+                leftIconData: Octicons.organization,
+                text: TextWithAt(
+                  text: p!.company!,
+                  linkFactory: (text) => '/github/' + text.substring(1),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Theme.of(context).colorScheme.onSurface),
+                  oneLine: true,
+                ),
+              ),
+            if (isNotNullOrEmpty(p!.location))
+              TableViewItem(
+                leftIconData: Octicons.location,
+                text: Text(p!.location!),
+                onTap: () {
+                  launchUrl('https://www.google.com/maps/place/' +
+                      p!.location!.replaceAll(RegExp(r'\s+'), ''));
+                },
+              ),
+            if (isNotNullOrEmpty(p!.email))
+              TableViewItem(
+                leftIconData: Octicons.mail,
+                text: Text(p!.email!),
+                onTap: () {
+                  launchUrl('mailto:' + p!.email!);
+                },
+              ),
+            if (isNotNullOrEmpty(p!.websiteUrl))
+              TableViewItem(
+                leftIconData: Octicons.link,
+                text: Text(p!.websiteUrl!),
+                onTap: () {
+                  var url = p!.websiteUrl!;
+                  if (!url.startsWith('http')) {
+                    url = 'http://$url';
+                  }
+                  launchUrl(url);
+                },
+              ),
+          ],
+        ),
+        CommonStyle.verticalGap,
+        _Repos(p!.displayRepos),
+        CommonStyle.verticalGap,
+      ],
+    );
+  }
+}
+
+class _Org extends StatelessWidget {
+  final GhUserProfile? p;
+  _Org(this.p);
 
   @override
   Widget build(BuildContext context) {
@@ -106,375 +183,170 @@ class _User extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         UserHeader(
-          avatarUrl: p.avatarUrl,
-          name: p.name,
-          login: p.login,
-          createdAt: p.createdAt,
-          bio: p.bio,
-          isViewer: isViewer,
-          rightWidgets: rightWidgets,
+          avatarUrl: p!.avatarUrl,
+          name: p!.name,
+          login: p!.login,
+          createdAt: p!.createdAt,
+          bio: p!.bio,
         ),
         CommonStyle.border,
-        Row(
-          children: [
-            EntryItem(
-              count: p.followers.totalCount,
-              text: AppLocalizations.of(context)!.followers,
-              url: '/github/${p.login}?tab=followers',
+        Row(children: [
+          EntryItem(
+            count: p!.publicRepos,
+            text: 'Repositories',
+            url: '/github/${p!.login}?tab=orgrepo',
+          ),
+          EntryItem(
+            count: p!.publicMembers,
+            text: 'Members',
+            url: '/github/${p!.login}?tab=people',
+          ),
+        ]),
+        TableView(
+          items: [
+            TableViewItem(
+              leftIconData: Octicons.rss,
+              text: Text('Events'),
+              url: '/github/${p!.login}?tab=events',
             ),
-            EntryItem(
-              count: p.following.totalCount,
-              text: AppLocalizations.of(context)!.following,
-              url: '/github/${p.login}?tab=following',
-            ),
-          ],
-        ),
-        CommonStyle.border,
-        ContributionWidget(
-          weeks: [
-            for (final week
-                in p.contributionsCollection.contributionCalendar.weeks)
-              [
-                //  https://github.com/git-touch/git-touch/issues/122
-                for (final day in week.contributionDays)
-                  ContributionDay(hexColor: day.color)
-              ]
-          ],
-        ),
-        AntList(
-          children: [
-            if (p.company != null)
-              AntListItem(
-                prefix: const Icon(Octicons.organization),
-                child: TextWithAt(
-                  text: p.company!,
-                  linkFactory: (text) => '/github/${text.substring(1)}',
-                  style: TextStyle(color: AntTheme.of(context).colorText),
-                  oneLine: true,
-                ),
-              ),
-            if (p.location != null)
-              AntListItem(
-                prefix: const Icon(Octicons.location),
-                child: Text(p.location!),
-                onClick: () {
-                  MapsLauncher.launchQuery(p.location!);
+            if (isNotNullOrEmpty(p!.location))
+              TableViewItem(
+                leftIconData: Octicons.location,
+                text: Text(p!.location!),
+                onTap: () {
+                  launchUrl('https://www.google.com/maps/place/' +
+                      p!.location!.replaceAll(RegExp(r'\s+'), ''));
                 },
               ),
-            if (p.email.isNotEmpty)
-              AntListItem(
-                prefix: const Icon(Octicons.mail),
-                child: Text(p.email),
-                onClick: () {
-                  launchStringUrl('mailto:${p.email}');
+            if (isNotNullOrEmpty(p!.email))
+              TableViewItem(
+                leftIconData: Octicons.mail,
+                text: Text(p!.email!),
+                onTap: () {
+                  launchUrl('mailto:' + p!.email!);
                 },
               ),
-            if (p.websiteUrl != null)
-              AntListItem(
-                prefix: const Icon(Octicons.link),
-                child: Text(p.websiteUrl!),
-                onClick: () {
-                  var url = p.websiteUrl!;
+            if (isNotNullOrEmpty(p!.websiteUrl))
+              TableViewItem(
+                leftIconData: Octicons.link,
+                text: Text(p!.websiteUrl!),
+                onTap: () {
+                  var url = p!.websiteUrl!;
                   if (!url.startsWith('http')) {
                     url = 'http://$url';
                   }
-                  launchStringUrl(url);
-                },
-              ),
-            if (p.twitterUsername != null)
-              AntListItem(
-                prefix: const Icon(Ionicons.logo_twitter),
-                child: Text('@${p.twitterUsername!}'),
-                onClick: () {
-                  launchStringUrl('https://twitter.com/${p.twitterUsername}');
+                  launchUrl(url);
                 },
               ),
           ],
         ),
         CommonStyle.verticalGap,
-        AntList(children: [
-          if (p.sponsors.totalCount > 0)
-            _SponsorItem(
-              count: p.sponsors.totalCount,
-              login: p.login,
-              nodes: p.sponsors.nodes!,
-              sponsoring: false,
-            ),
-          if (p.sponsoring.totalCount > 0)
-            _SponsorItem(
-              count: p.sponsoring.totalCount,
-              login: p.login,
-              nodes: p.sponsoring.nodes!,
-              sponsoring: true,
-            ),
-          if (p.organizations.totalCount > 0)
-            AntListItem(
-              prefix: const Icon(Octicons.organization),
-              extra: Text(p.organizations.totalCount.toString()),
-              child: Row(
-                children: [
-                  Text(AppLocalizations.of(context)!.organizations),
-                  const Spacer(),
-                  for (final org in p.organizations.nodes!) ...[
-                    const SizedBox(width: 6),
-                    Avatar(
-                      square: true,
-                      url: org.avatarUrl,
-                      size: AvatarSize.small,
-                    ),
-                  ],
-                ],
-              ),
-              onClick: () {
-                context.pushUrl('/github/${p.login}?tab=organizations');
-              },
-            ),
-        ]),
-        CommonStyle.verticalGap,
-        AntList(
-          children: [
-            AntListItem(
-              prefix: const Icon(Octicons.repo),
-              extra: Text(p.repositories.totalCount.toString()),
-              onClick: () {
-                context.pushUrl('/github/${p.login}?tab=repositories');
-              },
-              child: Text(AppLocalizations.of(context)!.repositories),
-            ),
-            AntListItem(
-              prefix: const Icon(Octicons.star),
-              extra: Text(p.starredRepositories.totalCount.toString()),
-              onClick: () {
-                context.pushUrl('/github/${p.login}?tab=stars');
-              },
-              child: Text(AppLocalizations.of(context)!.stars),
-            ),
-            AntListItem(
-              prefix: const Icon(Octicons.book),
-              extra: Text(p.gists.totalCount.toString()),
-              child: Text(AppLocalizations.of(context)!.gists),
-              onClick: () {
-                context.push('/github/${p.login}?tab=gists');
-              },
-            ),
-            AntListItem(
-              prefix: const Icon(Octicons.rss),
-              child: Text(AppLocalizations.of(context)!.events),
-              onClick: () {
-                context.push('/github/${p.login}?tab=events');
-              },
-            ),
-          ],
-        ),
-        CommonStyle.verticalGap,
-        _Repos(
-          p.pinnedItems.nodes!.whereType<GRepoParts>(),
-          p.repositories.nodes,
-        ),
+        _Repos(p!.displayRepos),
         CommonStyle.verticalGap,
       ],
     );
   }
 }
 
-class GhViewerScreen extends StatelessWidget {
-  const GhViewerScreen({super.key});
+/// View for the "me" profile. Fetching lives in
+/// [GhViewerViewModel]; this widget only creates it (once, in
+/// `initState`) and binds the payload to [_User].
+class GhViewer extends StatefulWidget {
+  @override
+  _GhViewerState createState() => _GhViewerState();
+}
+
+class _GhViewerState extends State<GhViewer> {
+  late final GhViewerViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GhViewerViewModel(context.read<AuthModel>());
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final auth = Provider.of<AuthModel>(context);
-    return RefreshStatefulScaffold<GUserParts?>(
-      fetch: () async {
-        final req = GViewerReq();
-        final res = await auth.ghGqlClient.request(req).first;
-        return res.data?.viewer;
-      },
-      title: Text(AppLocalizations.of(context)!.me),
-      action: const ActionEntry(
+    return RefreshScaffold<GhUserProfile?>(
+      viewModel: _viewModel,
+      title: AppBarTitle('Me'),
+      action: ActionEntry(
         iconData: Ionicons.cog,
         url: '/settings',
       ),
       bodyBuilder: (p, _) {
-        if (p == null) return null;
         return _User(p, isViewer: true);
       },
     );
   }
 }
 
-class GhUserScreen extends StatelessWidget {
-  const GhUserScreen(this.login, {super.key});
+/// View for a user/organization profile. Fetching and the
+/// follow/unfollow mutation live in [GhUserViewModel]; this widget
+/// only creates it (once, in `initState`) and binds the payload.
+class GhUser extends StatefulWidget {
   final String login;
+  GhUser(this.login);
+
+  @override
+  _GhUserState createState() => _GhUserState();
+}
+
+class _GhUserState extends State<GhUser> {
+  late final GhUserViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GhUserViewModel(
+      context.read<AuthModel>(),
+      widget.login,
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final auth = Provider.of<AuthModel>(context);
-    return RefreshStatefulScaffold<GUserData?>(
-      fetch: () async {
-        final req = GUserReq((b) => b..vars.login = login);
-        final res = await auth.ghGqlClient.request(req).first;
-        return res.data;
-      },
-      title: Text(login),
+    return RefreshScaffold<GhUserProfile?>(
+      viewModel: _viewModel,
+      title: AppBarTitle(widget.login),
       actionBuilder: (payload, _) {
-        final url = payload?.user?.url ?? payload?.organization?.url;
-        if (url == null) return null;
-
         return ActionButton(
           title: 'User Actions',
-          items: ActionItem.getUrlActions(url),
+          items: ActionItem.getUrlActions(payload!.htmlUrl),
         );
       },
-      bodyBuilder: (data, setData) {
-        if (data?.user != null) {
-          final p = data!.user!;
+      bodyBuilder: (data, _) {
+        if (data!.isOrganization) {
+          return _Org(data);
+        } else {
           return _User(
-            p,
+            data,
             rightWidgets: [
-              if (p.viewerCanFollow)
+              if (data.viewerCanFollow)
                 MutationButton(
-                  active: p.viewerIsFollowing,
-                  text: p.viewerIsFollowing
-                      ? AppLocalizations.of(context)!.unfollow
-                      : AppLocalizations.of(context)!.follow,
+                  active: data.viewerIsFollowing,
+                  text: data.viewerIsFollowing
+                      ? 'Unfollow'
+                      : 'Follow',
                   onTap: () async {
-                    if (p.viewerIsFollowing) {
-                      await auth.ghClient.users.unfollowUser(p.login);
-                    } else {
-                      await auth.ghClient.users.followUser(p.login);
-                    }
-                    setData(data.rebuild((b) {
-                      b.user.viewerIsFollowing = !b.user.viewerIsFollowing!;
-                    }));
+                    await _viewModel.toggleFollow();
                   },
                 )
             ],
           );
         }
-
-        if (data?.organization != null) {
-          final p = data!.organization!;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              UserHeader(
-                avatarUrl: p.avatarUrl,
-                name: p.name,
-                login: p.login,
-                createdAt: p.createdAt,
-                bio: p.description,
-                rightWidgets: [
-                  MutationButton(
-                    active: p.viewerIsFollowing,
-                    text: p.viewerIsFollowing
-                        ? AppLocalizations.of(context)!.unfollow
-                        : AppLocalizations.of(context)!.follow,
-                    onTap: () async {
-                      if (p.viewerIsFollowing) {
-                        await auth.ghClient.users.unfollowUser(p.login);
-                      } else {
-                        await auth.ghClient.users.followUser(p.login);
-                      }
-                      setData(data.rebuild((b) {
-                        b.organization.viewerIsFollowing =
-                            !b.organization.viewerIsFollowing!;
-                      }));
-                    },
-                  ),
-                ],
-              ),
-              AntList(
-                children: [
-                  if (p.location != null)
-                    AntListItem(
-                      prefix: const Icon(Octicons.location),
-                      child: Text(p.location!),
-                      onClick: () {
-                        launchStringUrl(
-                            'https://www.google.com/maps/place/${p.location!.replaceAll(RegExp(r'\s+'), '')}');
-                      },
-                    ),
-                  if (p.email != null)
-                    AntListItem(
-                      prefix: const Icon(Octicons.mail),
-                      child: Text(p.email!),
-                      onClick: () {
-                        launchStringUrl('mailto:${p.email!}');
-                      },
-                    ),
-                  if (p.websiteUrl != null)
-                    AntListItem(
-                      prefix: const Icon(Octicons.link),
-                      child: Text(p.websiteUrl!),
-                      onClick: () {
-                        var url = p.websiteUrl!;
-                        if (!url.startsWith('http')) {
-                          url = 'http://$url';
-                        }
-                        launchStringUrl(url);
-                      },
-                    ),
-                  if (p.twitterUsername != null)
-                    AntListItem(
-                      prefix: const Icon(Ionicons.logo_twitter),
-                      child: Text('@${p.twitterUsername!}'),
-                      onClick: () {
-                        launchStringUrl(
-                            'https://twitter.com/${p.twitterUsername}');
-                      },
-                    ),
-                ],
-              ),
-              CommonStyle.verticalGap,
-              AntList(
-                children: [
-                  if (p.sponsors.totalCount > 0)
-                    _SponsorItem(
-                      count: p.sponsors.totalCount,
-                      login: p.login,
-                      nodes: p.sponsors.nodes!,
-                      sponsoring: false,
-                    ),
-                  if (p.sponsoring.totalCount > 0)
-                    _SponsorItem(
-                      count: p.sponsoring.totalCount,
-                      login: p.login,
-                      nodes: p.sponsoring.nodes!,
-                      sponsoring: true,
-                    ),
-                ],
-              ),
-              CommonStyle.verticalGap,
-              AntList(
-                children: [
-                  AntListItem(
-                    prefix: const Icon(Octicons.repo),
-                    extra: Text(p.pinnableItems.totalCount.toString()),
-                    child: Text(AppLocalizations.of(context)!.repositories),
-                    onClick: () {
-                      context.pushUrl('/github/${p.login}?tab=repositories');
-                    },
-                  ),
-                  AntListItem(
-                    prefix: const Icon(Octicons.rss),
-                    child: Text(AppLocalizations.of(context)!.events),
-                    onClick: () {
-                      context.push('/github/${p.login}?tab=events');
-                    },
-                  ),
-                ],
-              ),
-              CommonStyle.verticalGap,
-              _Repos(
-                p.pinnedItems.nodes!.whereType<GRepoParts>(),
-                p.pinnableItems.nodes!.whereType<GRepoParts>(),
-              ),
-              CommonStyle.verticalGap,
-            ],
-          );
-        }
-
-        return null; // TODO: not found
       },
     );
   }

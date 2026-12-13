@@ -1,11 +1,19 @@
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 class EmptyWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 50),
-      child: const Center(child: Text('Empty', style: TextStyle(fontSize: 18))),
+      padding: EdgeInsets.symmetric(vertical: 50),
+      child: Center(
+        child: Text(
+          'Empty',
+          style: textTheme.titleMedium
+              ?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      ),
     );
   }
 }

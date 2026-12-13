@@ -1,87 +1,87 @@
-import 'package:antd_mobile/antd_mobile.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
-import 'package:flutter_vector_icons/flutter_vector_icons.dart';
-import 'package:git_touch/models/auth.dart';
-import 'package:git_touch/models/gitlab.dart';
-import 'package:git_touch/scaffolds/common.dart';
-import 'package:git_touch/widgets/loading.dart';
-import 'package:git_touch/widgets/repo_item.dart';
-import 'package:git_touch/widgets/user_item.dart';
-import 'package:primer/primer.dart';
-import 'package:provider/provider.dart';
-import 'package:timeago/timeago.dart' as timeago;
+import 'package:material_ui/material_ui.dart';
 
+import 'package:git_touch/scaffolds/common.dart';
+import 'package:git_touch/utils/utils.dart';
+import 'package:git_touch/viewmodels/gl_search_view_model.dart';
+import 'package:git_touch/widgets/loading.dart';
+import 'package:git_touch/widgets/user_item.dart';
+import 'package:provider/provider.dart';
+import 'package:git_touch/models/auth.dart';
+import 'package:git_touch/widgets/repository_item.dart';
+import 'package:timeago/timeago.dart' as timeago;
+import 'package:git_touch/models/gitlab.dart';
+
+/// View for GitLab search. Query/results/tab state live in
+/// [GlSearchViewModel]; this widget keeps only the
+/// [TextEditingController] (a pure UI concern), creates the
+/// ViewModel once in `initState` and binds the payload with an
+/// [AnimatedBuilder].
 class GlSearchScreen extends StatefulWidget {
   @override
-  State<GlSearchScreen> createState() => _GlSearchScreenState();
+  _GlSearchScreenState createState() => _GlSearchScreenState();
 }
 
 class _GlSearchScreenState extends State<GlSearchScreen> {
-  int? _activeTab = 0;
-  bool _loading = false;
-  List<GitlabProject> _projects = [];
-  List<GitlabUser> _users = [];
+  late final GlSearchViewModel _viewModel;
 
   TextEditingController? _controller;
-
-  String get _keyword => _controller!.text.trim();
 
   @override
   void initState() {
     super.initState();
+    _viewModel = GlSearchViewModel(context.read<AuthModel>());
     _controller = TextEditingController();
   }
 
   @override
   void dispose() {
     _controller!.dispose();
+    _viewModel.dispose();
     super.dispose();
   }
 
-  Future<void> _query() async {
-    if (_loading || _keyword.isEmpty) return;
-
-    final keyword = _controller!.text;
-    setState(() {
-      _loading = true;
-    });
-    try {
-      final auth = context.read<AuthModel>();
-      final projects = await auth
-          .fetchGitlabWithPage('/search?scope=projects&search=$keyword');
-      final users =
-          await auth.fetchGitlabWithPage('/search?scope=users&search=$keyword');
-      _projects = [for (var v in projects.data) GitlabProject.fromJson(v)];
-      _users = [for (var v in users.data) GitlabUser.fromJson(v)];
-    } finally {
-      setState(() {
-        _loading = false;
-      });
-    }
+  Widget _buildInput() {
+    final scheme = Theme.of(context).colorScheme;
+    // M3 filled text field (app-wide InputDecorationTheme), with
+    // search prefix icon and clear suffix button.
+    return TextField(
+      controller: _controller,
+      textInputAction: TextInputAction.go,
+      onSubmitted: (_) => _viewModel.search(_controller!.text),
+      decoration: InputDecoration(
+        hintText: 'Search',
+        isDense: true,
+        contentPadding: EdgeInsets.symmetric(vertical: 8),
+        prefixIcon: Icon(Octicons.search,
+            size: 20, color: scheme.onSurfaceVariant),
+        prefixIconConstraints: BoxConstraints(minWidth: 40),
+        suffixIcon: IconButton(
+          icon: Icon(Icons.clear, size: 18),
+          onPressed: () {
+            _controller!.clear();
+            _viewModel.search('');
+          },
+        ),
+      ),
+    );
   }
 
-  _onTabSwitch(int? index) {
-    setState(() {
-      _activeTab = index;
-    });
-    if (_projects.isEmpty || _users.isEmpty) {
-      _query();
-    }
+  void _onTabSwitch(int? index) {
+    _viewModel.selectTab(index, _controller!.text);
   }
 
   static const tabs = ['Projects', 'Users'];
 
-  Widget _buildItem(project) {
-    if (_activeTab == 0) {
-      final p = project as GitlabProject;
+  Widget _buildItem(_p) {
+    if (_viewModel.activeTab == 0) {
+      final p = _p as GitlabProject;
       final updatedAt = timeago.format(p.lastActivityAt!);
-      return RepoItem.gl(
+      return RepositoryItem.gl(
         payload: p,
         note: 'Updated $updatedAt',
       );
     } else {
-      final p = project as GitlabUser;
+      final p = _p as GitlabUser;
       return UserItem.gitlab(
         login: p.username,
         name: p.name,
@@ -94,50 +94,69 @@ class _GlSearchScreenState extends State<GlSearchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return CommonScaffold(
-      title: Container(
-        color: AntTheme.of(context).colorBackground,
-        child: CupertinoTextField(
-          prefix: Row(
-            children: const <Widget>[
-              SizedBox(width: 8),
-              Icon(Octicons.search, size: 20, color: PrimerColors.gray400),
-            ],
-          ),
-          placeholder: AppLocalizations.of(context)!.search,
-          clearButtonMode: OverlayVisibilityMode.editing,
-          textInputAction: TextInputAction.go,
-          onSubmitted: (_) => _query(),
-          controller: _controller,
-        ),
-      ),
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: CupertinoSlidingSegmentedControl(
-                  groupValue: _activeTab,
-                  onValueChanged: _onTabSwitch,
-                  children: tabs.asMap().map((key, text) => MapEntry(
-                      key,
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Text(text, style: const TextStyle(fontSize: 14)),
-                      ))),
+    return AnimatedBuilder(
+      animation: _viewModel,
+      builder: (context, child) {
+        final scheme = Theme.of(context).colorScheme;
+        final textTheme = Theme.of(context).textTheme;
+
+        final scaffold = CommonScaffold(
+          title: _buildInput(),
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                Center(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: SegmentedButton<int>(
+                      segments: tabs
+                          .asMap()
+                          .entries
+                          .map((e) => ButtonSegment<int>(
+                                value: e.key,
+                                label: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8),
+                                  child: Text(e.value),
+                                ),
+                              ))
+                          .toList(),
+                      selected: <int>{_viewModel.activeTab ?? 0},
+                      showSelectedIcon: false,
+                      onSelectionChanged: (selected) {
+                        if (selected.isNotEmpty)
+                          _onTabSwitch(selected.first);
+                      },
+                    ),
+                  ),
                 ),
-              ),
+                if (_viewModel.hasError)
+                  Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text(_viewModel.errorMessage,
+                        style: textTheme.bodyMedium
+                            ?.copyWith(color: scheme.error)),
+                  ),
+                if (_viewModel.isBusy)
+                  Loading()
+                else if (_viewModel.activeTab == 0)
+                  ..._viewModel.projects.map(_buildItem).toList()
+                else
+                  ..._viewModel.users.map(_buildItem).toList(),
+              ],
             ),
-            if (_loading)
-              const Loading()
-            else if (_activeTab == 0)
-              ..._projects.map(_buildItem).toList()
-            else
-              ..._users.map(_buildItem).toList(),
-          ],
-        ),
-      ),
+          ),
+          bottom: TabBar(
+            onTap: _onTabSwitch,
+            tabs: tabs.map((text) => Tab(text: text.toUpperCase())).toList(),
+          ),
+        );
+
+        return DefaultTabController(
+          length: tabs.length,
+          child: scaffold,
+        );
+      },
     );
   }
 }

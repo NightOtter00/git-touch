@@ -1,11 +1,14 @@
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
+
 import 'package:git_touch/app.dart';
-import 'package:git_touch/models/auth.dart';
-import 'package:git_touch/models/code.dart';
-import 'package:git_touch/models/notification.dart';
-import 'package:git_touch/models/theme.dart';
-import 'package:provider/provider.dart';
+import 'package:git_touch/core/di/service_collection.dart';
+import 'package:flutter/services.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+
+// The default `flutter create` widget test imports main.dart and
+// expects MyApp to live there (it was moved to app.dart in the
+// MVVM restructure).
+export 'package:git_touch/app.dart' show MyApp;
 
 void main() async {
   await SentryFlutter.init(
@@ -15,25 +18,20 @@ void main() async {
     },
     // Init your App.
     appRunner: () async {
-      final notificationModel = NotificationModel();
-      final themeModel = ThemeModel();
-      final authModel = AuthModel();
-      final codeModel = CodeModel();
-      await Future.wait([
-        themeModel.init(),
-        authModel.init(),
-        codeModel.init(),
-      ]);
+      // MAUI equivalent: `MauiProgram.CreateBuilder()` +
+      // `builder.Services.AddSingleton<...>()` + `builder.Build()`.
+      // `AppServices` constructs the singleton services, loads their
+      // persisted state and registers every route (View) on the
+      // navigation service.
+      final services = await AppServices.createAsync();
+      services.registerRoutes();
 
-      runApp(MultiProvider(
-        providers: [
-          ChangeNotifierProvider(create: (context) => notificationModel),
-          ChangeNotifierProvider(create: (context) => themeModel),
-          ChangeNotifierProvider(create: (context) => authModel),
-          ChangeNotifierProvider(create: (context) => codeModel),
-        ],
-        child: const MyApp(),
+      // To match status bar color to app bar color
+      SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
       ));
+
+      runApp(services.wrapWithProviders(MyApp()));
     },
   );
 }

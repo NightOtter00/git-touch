@@ -1,29 +1,47 @@
-import 'package:antd_mobile/antd_mobile.dart';
-import 'package:flutter/widgets.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:git_touch/models/auth.dart';
-import 'package:git_touch/models/gitlab.dart';
 import 'package:git_touch/scaffolds/list_stateful.dart';
+import 'package:git_touch/viewmodels/gl_project_activity_view_model.dart';
+import 'package:git_touch/widgets/app_bar_title.dart';
 import 'package:git_touch/widgets/avatar.dart';
 import 'package:git_touch/widgets/link.dart';
 import 'package:provider/provider.dart';
 
-class GlProjectActivityScreen extends StatelessWidget {
-  const GlProjectActivityScreen(this.id);
+/// View for the project activity list. Fetching lives in
+/// [GlProjectActivityViewModel]; this widget only creates it
+/// (once, in `initState`) and binds the item template.
+class GlProjectActivityScreen extends StatefulWidget {
   final int id;
+  GlProjectActivityScreen(this.id);
+
+  @override
+  _GlProjectActivityScreenState createState() =>
+      _GlProjectActivityScreenState();
+}
+
+class _GlProjectActivityScreenState extends State<GlProjectActivityScreen> {
+  late final GlProjectActivityViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GlProjectActivityViewModel(
+      context.read<AuthModel>(),
+      widget.id,
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ListStatefulScaffold<GitlabEvent, int>(
-      title: Text(AppLocalizations.of(context)!.activity),
-      fetch: (page) async {
-        page = page ?? 1;
-        final auth = context.read<AuthModel>();
-        final vs = await auth.fetchGitlab('/projects/$id/events');
-        final events =
-            (vs as List).map((v) => GitlabEvent.fromJson(v)).toList();
-        return ListPayload(cursor: page, items: events, hasMore: false);
-      },
+    return ListScaffold(
+      title: AppBarTitle('Activity'),
+      viewModel: _viewModel,
       itemBuilder: (data) {
         return LinkWidget(
           url: '',
@@ -32,7 +50,7 @@ class GlProjectActivityScreen extends StatelessWidget {
             child: Row(
               children: <Widget>[
                 Avatar(url: data.author!.avatarUrl),
-                const SizedBox(width: 12),
+                SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     children: <Widget>[
@@ -41,14 +59,11 @@ class GlProjectActivityScreen extends StatelessWidget {
                           children: [
                             TextSpan(
                               text: data.author!.name,
-                              style: TextStyle(
-                                color: AntTheme.of(context).colorPrimary,
-                                fontWeight: FontWeight.w500,
-                              ),
+                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w500),
                             ),
                             TextSpan(
                                 text:
-                                    ' ${data.actionName!}${data.targetType!}'),
+                                    ' ' + data.actionName! + data.targetType!),
                           ],
                         ),
                       ),

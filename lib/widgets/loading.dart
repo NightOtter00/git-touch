@@ -1,15 +1,20 @@
-import 'package:flutter/cupertino.dart';
+import 'package:material_ui/material_ui.dart';
 
 class Loading extends StatelessWidget {
-  const Loading({this.more = false});
   final bool more;
+
+  Loading({this.more = false});
 
   @override
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
         padding: EdgeInsets.symmetric(vertical: more ? 20 : 100),
-        child: const CupertinoActivityIndicator(radius: 12),
+        child: SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(),
+        ),
       ),
     );
   }

@@ -1,15 +1,18 @@
-import 'package:flutter/widgets.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:git_touch/models/auth.dart';
-import 'package:git_touch/models/gitlab.dart';
 import 'package:git_touch/scaffolds/list_stateful.dart';
+import 'package:git_touch/viewmodels/gl_members_view_model.dart';
+import 'package:git_touch/widgets/app_bar_title.dart';
 import 'package:git_touch/widgets/user_item.dart';
 import 'package:provider/provider.dart';
 
-class GlMembersScreen extends StatelessWidget {
-  const GlMembersScreen(this.id, this.type);
+/// View for the members list. Fetching lives in
+/// [GlMembersViewModel]; this widget only creates it (once, in
+/// `initState`) and binds the item template.
+class GlMembersScreen extends StatefulWidget {
   final int id;
   final String type;
+  GlMembersScreen(this.id, this.type);
 
   // https://docs.gitlab.com/ee/api/access_requests.html#valid-access-levels
   static const accessLevelMap = {
@@ -21,28 +24,39 @@ class GlMembersScreen extends StatelessWidget {
   };
 
   @override
+  _GlMembersScreenState createState() => _GlMembersScreenState();
+}
+
+class _GlMembersScreenState extends State<GlMembersScreen> {
+  late final GlMembersViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GlMembersViewModel(
+      context.read<AuthModel>(),
+      widget.id,
+      widget.type,
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return ListStatefulScaffold<GitlabUser, int>(
-      title: Text(AppLocalizations.of(context)!.members),
-      fetch: (page) async {
-        page = page ?? 1;
-        final auth = context.read<AuthModel>();
-        final res =
-            await auth.fetchGitlabWithPage('/$type/$id/members?page=$page');
-        return ListPayload(
-          cursor: res.cursor,
-          hasMore: res.hasMore,
-          items: <GitlabUser>[
-            for (var v in res.data) GitlabUser.fromJson(v),
-          ],
-        );
-      },
+    return ListScaffold(
+      title: AppBarTitle('Members'),
+      viewModel: _viewModel,
       itemBuilder: (v) {
         return UserItem.gitlab(
           avatarUrl: v.avatarUrl,
           login: v.username,
           name: v.name,
-          bio: Text(accessLevelMap[v.accessLevel!] ?? ''),
+          bio: Text(GlMembersScreen.accessLevelMap[v.accessLevel!] ?? ''),
           id: v.id,
         );
       },

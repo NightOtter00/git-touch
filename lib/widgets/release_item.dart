@@ -1,48 +1,52 @@
-import 'package:antd_mobile/antd_mobile.dart';
-import 'package:flutter/widgets.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
-import 'package:flutter_vector_icons/flutter_vector_icons.dart';
-import 'package:git_touch/scaffolds/list_stateful.dart';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:git_touch/models/github_rest.dart';
+import 'package:git_touch/models/theme.dart';
+import 'package:git_touch/utils/utils.dart';
 import 'package:git_touch/widgets/avatar.dart';
 import 'package:git_touch/widgets/markdown_view.dart';
-import 'package:gql_github/releases.data.gql.dart';
+import 'package:git_touch/widgets/table_view.dart';
+import 'package:provider/provider.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
-class ReleaseItem extends StatefulWidget {
-  const ReleaseItem({
-    required this.login,
-    required this.publishedAt,
-    required this.name,
-    required this.tagName,
-    required this.avatarUrl,
-    required this.description,
-    this.releaseAssets,
-  });
+class ReleaseItem extends StatelessWidget {
   final String? login;
   final DateTime? publishedAt;
   final String? name;
   final String? avatarUrl;
   final String? tagName;
   final String? description;
-  final GReleasesData_repository_releases_nodes_releaseAssets? releaseAssets;
+  final List<GhReleaseAsset>? releaseAssets;
 
-  @override
-  State<ReleaseItem> createState() => _ReleaseItemState();
-}
+  ReleaseItem(
+      {required this.login,
+      required this.publishedAt,
+      required this.name,
+      required this.tagName,
+      required this.avatarUrl,
+      required this.description,
+      this.releaseAssets});
 
-class _ReleaseItemState extends State<ReleaseItem> {
-  var _isExpanded = false;
+  ReleaseItem.rest(GhReleaseItem v)
+      : login = v.author?.login,
+        publishedAt = v.publishedAt,
+        name = v.name ?? v.tagName,
+        avatarUrl = v.author?.avatarUrl,
+        tagName = v.tagName,
+        description = v.body,
+        releaseAssets = v.assets;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Provider.of<ThemeModel>(context);
     return Column(
       children: [
-        const SizedBox(
+        SizedBox(
           height: 12,
         ),
         Row(children: <Widget>[
-          Avatar(url: widget.avatarUrl, size: AvatarSize.large),
-          const SizedBox(width: 10),
+          Avatar(url: avatarUrl, size: AvatarSize.large),
+          SizedBox(width: 10),
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -51,68 +55,57 @@ class _ReleaseItemState extends State<ReleaseItem> {
                 Row(
                   children: <Widget>[
                     Text(
-                      widget.tagName!,
-                      style: TextStyle(
-                        color: AntTheme.of(context).colorPrimary,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      name ?? tagName ?? '',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                SizedBox(height: 6),
                 DefaultTextStyle(
-                  style: TextStyle(
-                    color: AntTheme.of(context).colorTextSecondary,
-                    fontSize: 16,
-                  ),
+                  style: Theme.of(context).textTheme.bodyLarge!.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                   child: Text(
-                      '${widget.login!} ${AppLocalizations.of(context)!.released} ${timeago.format(widget.publishedAt!)}'),
+                      login! + " released " + timeago.format(publishedAt!)),
                 ),
               ],
             ),
           ),
         ]),
-        if (widget.description != null && widget.description!.isNotEmpty) ...[
+        if (description != null && description!.isNotEmpty) ...[
           MarkdownFlutterView(
-            widget.description,
+            description,
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
         ],
-        AntCollapse(
-          activeKey: _isExpanded ? {''} : {},
-          onChange: (_) {
-            setState(() {
-              _isExpanded = !_isExpanded;
-            });
-          },
-          panels: [
-            AntCollapsePanel(
-              key: '',
-              title:
-                  Text('Assets (${widget.releaseAssets?.nodes?.length ?? 0})'),
-              child: AntList(
-                children: [
-                  if (widget.releaseAssets != null)
-                    for (var asset in widget.releaseAssets!.nodes!)
-                      AntListItem(
-                        arrow: const Icon(Ionicons.download_outline),
-                        child: Text(
+        Card(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          margin: EdgeInsets.all(0),
+          child: ExpansionTile(
+            title: Text(
+              'Assets (' + (releaseAssets?.length ?? 0).toString() + ')',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600),
+            ),
+            children: <Widget>[
+              TableView(
+                hasIcon: false,
+                items: [
+                  if (releaseAssets != null)
+                    for (var asset in releaseAssets!)
+                      TableViewItem(
+                        text: Text(
                           asset.name,
-                          style: TextStyle(
-                            color: AntTheme.of(context).colorPrimary,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w400,
-                          ),
+                          style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w400),
                         ),
-                        onClick: () {
-                          context.pushUrl(asset.downloadUrl);
-                        },
+                        rightWidget: IconButton(
+                            onPressed: () {
+                              theme.push(context, asset.downloadUrl);
+                            },
+                            icon: Icon(Ionicons.download_outline)),
+                        hideRightChevron: true,
                       ),
                 ],
-              ),
-            ),
-          ],
+              )
+            ],
+          ),
         )
       ],
     );

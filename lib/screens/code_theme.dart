@@ -1,18 +1,41 @@
-import 'package:antd_mobile/antd_mobile.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/widgets.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_highlight/flutter_highlight.dart';
 import 'package:flutter_highlight/theme_map.dart';
 import 'package:git_touch/models/code.dart';
 import 'package:git_touch/models/theme.dart';
 import 'package:git_touch/scaffolds/single.dart';
 import 'package:git_touch/utils/utils.dart';
+import 'package:git_touch/widgets/app_bar_title.dart';
+import 'package:git_touch/viewmodels/code_theme_view_model.dart';
+import 'package:git_touch/widgets/table_view.dart';
 import 'package:provider/provider.dart';
 
-class CodeThemeScreen extends StatelessWidget {
+class CodeThemeScreen extends StatefulWidget {
+  @override
+  _CodeThemeScreenState createState() => _CodeThemeScreenState();
+}
+
+class _CodeThemeScreenState extends State<CodeThemeScreen> {
+  late final CodeThemeViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = CodeThemeViewModel(
+      context.read<CodeModel>(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
+
+  // Sample-code string for the previews: pure View/UI content.
   String _getCode(bool isDark) => '''// ${isDark ? 'Dark' : 'Light'} Mode
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 class MyApp extends StatelessWidget {
   @override
@@ -34,121 +57,126 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final codeProvider = Provider.of<CodeModel>(context);
-    final theme = Provider.of<ThemeModel>(context);
-
-    return SingleScaffold(
-      title: Text(AppLocalizations.of(context)!.codeTheme),
+    return AnimatedBuilder(
+      animation: _viewModel,
+      builder: (context, child) {
+        // ThemeModel stays for showPicker (needs a context, View-side).
+        final theme = Provider.of<ThemeModel>(context);
+        return SingleScaffold(
+      title: AppBarTitle('Code Theme'),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           CommonStyle.verticalGap,
-          AntList(
-            mode: AntListMode.card,
-            header: Text(AppLocalizations.of(context)!.fontStyle),
-            children: [
-              AntListItem(
-                extra: Text(codeProvider.fontSize.toString()),
-                onClick: () {
+          TableView(
+            headerText: 'FONT STYLE',
+            hasIcon: false,
+            items: [
+              TableViewItem(
+                text: Text('Font Size'),
+                rightWidget: Text(_viewModel.fontSize.toString()),
+                onTap: () {
                   theme.showPicker(
                     context,
                     PickerGroupItem(
-                      value: codeProvider.fontSize.toString(),
+                      value: _viewModel.fontSize.toString(),
                       items: CodeModel.fontSizes
                           .map((v) =>
                               PickerItem(v.toString(), text: v.toString()))
                           .toList(),
                       onChange: (value) {
-                        codeProvider.setFontSize(int.tryParse(value!) ?? 16);
+                        _viewModel.setFontSize(int.tryParse(value!) ?? 16);
                       },
                     ),
                   );
                 },
-                child: Text(AppLocalizations.of(context)!.fontSize),
               ),
-              AntListItem(
-                extra: Text(codeProvider.fontFamily),
-                onClick: () {
+              TableViewItem(
+                text: Text('Font Family'),
+                rightWidget: Text(_viewModel.fontFamily),
+                onTap: () {
                   theme.showPicker(
                     context,
                     PickerGroupItem(
-                      value: codeProvider.fontFamily,
+                      value: _viewModel.fontFamily,
                       items: CodeModel.fontFamilies
                           .map((v) => PickerItem(v, text: v))
                           .toList(),
-                      onChange: (value) {
-                        codeProvider.setFontFamily(value!);
+                      onChange: (String? value) {
+                        _viewModel.setFontFamily(value!);
                       },
                     ),
                   );
                 },
-                child: Text(AppLocalizations.of(context)!.fontFamily),
               ),
             ],
           ),
           CommonStyle.verticalGap,
-          AntList(
-            mode: AntListMode.card,
-            header: Text(AppLocalizations.of(context)!.syntaxHighlighting),
-            children: [
-              AntListItem(
-                extra: Text(codeProvider.theme),
-                onClick: () {
+          TableView(
+            headerText: 'SYNTAX HIGHLIGHTING',
+            items: [
+              TableViewItem(
+                text: Text('Light'),
+                rightWidget: Text(_viewModel.theme),
+                onTap: () {
                   theme.showPicker(
                     context,
                     PickerGroupItem(
-                      value: codeProvider.theme,
+                      value: _viewModel.theme,
                       items: CodeModel.themes
                           .map((v) => PickerItem(v, text: v))
                           .toList(),
                       onChange: (value) {
-                        codeProvider.setTheme(value!);
+                        _viewModel.setTheme(value!);
                       },
                     ),
                   );
                 },
-                child: Text(AppLocalizations.of(context)!.light),
               ),
-              AntListItem(
-                child: HighlightView(
-                  _getCode(false),
-                  language: 'dart',
-                  theme: themeMap[codeProvider.theme]!,
-                  textStyle: codeProvider.fontStyle,
-                  padding: CommonStyle.padding,
-                ),
-              ),
-              AntListItem(
-                extra: Text(codeProvider.themeDark),
-                onClick: () {
+              TableViewItem(
+                text: Text('Dark'),
+                rightWidget: Text(_viewModel.themeDark),
+                onTap: () {
                   theme.showPicker(
                     context,
                     PickerGroupItem(
-                      value: codeProvider.themeDark,
+                      value: _viewModel.themeDark,
                       items: CodeModel.themes
                           .map((v) => PickerItem(v, text: v))
                           .toList(),
                       onChange: (value) {
-                        codeProvider.setThemeDark(value!);
+                        _viewModel.setThemeDark(value!);
                       },
                     ),
                   );
                 },
-                child: Text(AppLocalizations.of(context)!.dark),
               ),
-              AntListItem(
-                child: HighlightView(
-                  _getCode(true),
-                  language: 'dart',
-                  theme: themeMap[codeProvider.themeDark]!,
-                  textStyle: codeProvider.fontStyle,
-                  padding: CommonStyle.padding,
-                ),
-              )
             ],
           ),
+          HighlightView(
+            _getCode(false),
+            language: 'dart',
+            theme: themeMap[_viewModel.theme]!,
+            textStyle: TextStyle(
+              fontSize: _viewModel.fontSize.toDouble(),
+              fontFamily: _viewModel.fontFamilyUsed,
+            ),
+            padding: CommonStyle.padding,
+          ),
+          HighlightView(
+            _getCode(true),
+            language: 'dart',
+            theme: themeMap[_viewModel.themeDark]!,
+            textStyle: TextStyle(
+              fontSize: _viewModel.fontSize.toDouble(),
+              fontFamily: _viewModel.fontFamilyUsed,
+            ),
+            padding: CommonStyle.padding,
+          ),
         ],
-      ),
+        ),
+      );
+      },
     );
   }
 }

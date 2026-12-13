@@ -1,17 +1,18 @@
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:git_touch/utils/utils.dart';
 
 class TextWithAt extends StatelessWidget {
-  const TextWithAt({
+  final String text;
+  final String Function(String text) linkFactory;
+  final TextStyle? style;
+  final bool oneLine;
+
+  TextWithAt({
     required this.text,
     required this.linkFactory,
     this.style,
     this.oneLine = false,
   });
-  final String text;
-  final String Function(String text) linkFactory;
-  final TextStyle? style;
-  final bool oneLine;
 
   static final _reg = RegExp(r'@[A-Za-z-]+');
 
@@ -20,8 +21,8 @@ class TextWithAt extends StatelessWidget {
     final matches = _reg.allMatches(text).map((m) => m.group(0)).toList();
     final chunks = text.split(_reg);
 
-    final spans = <TextSpan>[];
-    for (final index in List.generate(matches.length, (i) => (i))) {
+    List<TextSpan> spans = [];
+    for (var index in List.generate(matches.length, (i) => (i))) {
       if (chunks[index].isNotEmpty) {
         spans.add(TextSpan(text: chunks[index]));
       }

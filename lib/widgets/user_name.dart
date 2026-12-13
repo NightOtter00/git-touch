@@ -1,11 +1,11 @@
-import 'package:antd_mobile/antd_mobile.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:git_touch/widgets/link.dart';
 
 class UserName extends StatelessWidget {
-  const UserName(this.login, this.prefix);
   final String? login;
   final String prefix;
+
+  UserName(this.login, this.prefix);
 
   @override
   Widget build(BuildContext context) {
@@ -13,15 +13,12 @@ class UserName extends StatelessWidget {
       url: '/$prefix/$login',
       child: Container(
         // padding: EdgeInsets.all(2),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           borderRadius: BorderRadius.all(Radius.circular(4)),
         ),
         child: Text(
           login!,
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-            color: AntTheme.of(context).colorPrimary,
-          ),
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.primary),
         ),
       ),
     );

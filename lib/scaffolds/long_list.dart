@@ -1,139 +1,105 @@
-import 'package:antd_mobile/antd_mobile.dart';
-import 'package:flutter/cupertino.dart';
+import 'package:material_ui/material_ui.dart';
+
 import 'package:git_touch/utils/utils.dart';
-import 'package:git_touch/widgets/error_reload.dart';
-import 'package:git_touch/widgets/link.dart';
-import 'package:git_touch/widgets/loading.dart';
+import 'package:git_touch/viewmodels/long_list_view_model.dart';
+import '../widgets/loading.dart';
+import '../widgets/link.dart';
+import '../widgets/error_reload.dart';
+import 'package:git_touch/scaffolds/common.dart';
+export 'package:git_touch/viewmodels/long_list_view_model.dart';
 
-class LongListPayload<T, K> {
-  LongListPayload({
-    required this.header,
-    required this.totalCount,
-    required this.cursor,
-    required this.leadingItems,
-    this.trailingItems,
-  });
-  T header;
-  int totalCount;
-  String? cursor;
-  List<K> leadingItems;
-  List<K>? trailingItems;
-}
-
-// This is a scaffold for issue and pull request
-// Since the list could be very long, and some users may only want to to check trailing items
-// We should load leading and trailing items at first fetching, and do load more in the middle
-// e.g. https://github.com/reactjs/rfcs/pull/68
-class LongListStatefulScaffold<T, K> extends StatefulWidget {
-  const LongListStatefulScaffold({
-    required this.title,
-    this.trailingBuilder,
-    required this.headerBuilder,
-    required this.itemBuilder,
-    required this.onRefresh,
-    required this.onLoadMore,
-  });
+/// View for issue/pull-request long lists: binds a
+/// [LongListViewModel] (the old `LongListStatefulScaffold`'s state
+/// logic).
+///
+/// The `onRefresh:`/`onLoadMore:` delegates moved into the screen's
+/// ViewModel (`fetchRefresh`/`fetchLoadMore`); "load more" now
+/// issues `viewModel.loadMoreCommand`. Formerly named
+/// `LongListStatefulScaffold`. The State below exists only to issue
+/// the first load (`viewModel.initialize()`) and own the scroll
+/// controller shared by the M3 `Scrollbar` and the scroll view.
+class LongListScaffold<T, K> extends StatefulWidget {
   final Widget title;
   final Widget Function(T t)? trailingBuilder;
   final Widget Function(T t) headerBuilder;
   final Widget Function(K k) itemBuilder;
-  final Future<LongListPayload<T, K>> Function() onRefresh;
-  final Future<LongListPayload<T, K>> Function(String? cursor) onLoadMore;
+  final LongListViewModel<T, K> viewModel;
+
+  LongListScaffold({
+    required this.title,
+    this.trailingBuilder,
+    required this.headerBuilder,
+    required this.itemBuilder,
+    required this.viewModel,
+  });
 
   @override
-  State<LongListStatefulScaffold<T, K>> createState() =>
-      _LongListStatefulScaffoldState();
+  _LongListScaffoldState<T, K> createState() => _LongListScaffoldState<T, K>();
 }
 
-class _LongListStatefulScaffoldState<T, K>
-    extends State<LongListStatefulScaffold<T, K>> {
-  late bool loading;
-  bool loadingMore = false;
-  String error = '';
+class _LongListScaffoldState<T, K> extends State<LongListScaffold<T, K>> {
+  final _controller = ScrollController();
 
-  LongListPayload<T, K>? payload;
+  LongListViewModel<T, K> get viewModel => widget.viewModel;
+  LongListPayload<T, K>? get payload => viewModel.payload;
 
   @override
   void initState() {
     super.initState();
-    _refresh();
+    viewModel.initialize();
   }
 
-  Future<void> _refresh() async {
-    // Fimber.d('long list scaffold refresh');
-    setState(() {
-      error = '';
-      loading = true;
-    });
-    try {
-      payload = await widget.onRefresh();
-    } catch (err) {
-      error = err.toString();
-      rethrow;
-    } finally {
-      if (mounted) {
-        setState(() {
-          loading = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _loadMore() async {
-    // Fimber.d('long list scaffold load more');
-    setState(() {
-      loadingMore = true;
-    });
-    try {
-      final LongListPayload<T?, K> p = await widget.onLoadMore(payload!.cursor);
-      payload!.totalCount = p.totalCount;
-      payload!.cursor = p.cursor;
-      payload!.leadingItems.addAll(p.leadingItems);
-    } finally {
-      if (mounted) {
-        setState(() {
-          loadingMore = false;
-        });
-      }
-    }
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
   Widget _buildItem(BuildContext context, int index) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final payload = viewModel.payload!;
+
     if (index % 2 == 1) {
       return CommonStyle.border;
     }
 
-    final realIndex = index ~/ 2;
+    int realIndex = index ~/ 2;
 
-    if (realIndex < payload!.leadingItems.length) {
-      return widget.itemBuilder(payload!.leadingItems[realIndex]);
-    } else if (realIndex == payload!.leadingItems.length) {
-      final count = payload!.totalCount -
-          payload!.leadingItems.length +
-          payload!.trailingItems!.length;
+    if (realIndex < payload.leadingItems.length) {
+      return widget.itemBuilder(payload.leadingItems[realIndex]);
+    } else if (realIndex == payload.leadingItems.length) {
+      var count = payload.totalCount -
+          payload.leadingItems.length +
+          payload.trailingItems!.length;
       return Container(
         padding: CommonStyle.padding,
         child: Center(
           child: LinkWidget(
-            onTap: _loadMore,
+            onTap: () {
+              viewModel.loadMoreCommand.execute();
+            },
             child: Container(
               padding: CommonStyle.padding,
               decoration: BoxDecoration(
-                border: Border.all(color: AntTheme.of(context).colorText),
+                border: Border.all(color: scheme.onSurface),
               ),
               child: Column(
                 children: <Widget>[
                   Text('$count hidden items',
-                      style: TextStyle(
-                          color: AntTheme.of(context).colorText, fontSize: 15)),
-                  const Padding(padding: EdgeInsets.only(top: 4)),
-                  loadingMore
-                      ? const CupertinoActivityIndicator()
+                      style: textTheme.bodyLarge
+                          ?.copyWith(color: scheme.onSurface)),
+                  Padding(padding: EdgeInsets.only(top: 4)),
+                  viewModel.isLoadingMore
+                      ? SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
                       : Text(
                           'Load more...',
-                          style: TextStyle(
-                              color: AntTheme.of(context).colorPrimary,
-                              fontSize: 16),
+                          style: textTheme.bodyLarge
+                              ?.copyWith(color: scheme.primary),
                         ),
                 ],
               ),
@@ -142,26 +108,28 @@ class _LongListStatefulScaffoldState<T, K>
         ),
       );
     } else {
-      return widget.itemBuilder(payload!
-          .trailingItems![realIndex - payload!.leadingItems.length - 1]);
+      return widget.itemBuilder(payload
+          .trailingItems![realIndex - payload.leadingItems.length - 1]);
     }
   }
 
   int get _itemCount {
-    var count = payload!.leadingItems.length + payload!.trailingItems!.length;
-    if (payload!.totalCount > count) {
+    final p = payload!;
+    int count = p.leadingItems.length + p.trailingItems!.length;
+    if (p.totalCount > count) {
       count++;
     }
     return 2 * count; // including bottom border
   }
 
   Widget _buildSliver() {
-    if (error.isNotEmpty) {
+    if (viewModel.errorMessage.isNotEmpty) {
       return SliverToBoxAdapter(
-          child: ErrorReload(text: error, onTap: _refresh));
-    } else if (loading) {
-      // TODO:
-      return const SliverToBoxAdapter(child: Loading(more: false));
+          child: ErrorReload(
+              text: viewModel.errorMessage,
+              onTap: viewModel.refreshCommand.execute));
+    } else if (viewModel.isLoading) {
+      return SliverToBoxAdapter(child: Loading(more: false));
     } else {
       return SliverList(
         delegate:
@@ -170,29 +138,42 @@ class _LongListStatefulScaffoldState<T, K>
     }
   }
 
+  Widget? _trailing() {
+    final p = payload;
+    if (p == null || widget.trailingBuilder == null) return null;
+    return widget.trailingBuilder!(p.header);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final slivers = <Widget>[
-      CupertinoSliverRefreshControl(onRefresh: _refresh)
-    ];
-    if (payload != null) {
-      slivers.add(
-        SliverToBoxAdapter(child: widget.headerBuilder(payload!.header)),
-      );
-    }
-    slivers.add(_buildSliver());
+    return AnimatedBuilder(
+      animation: viewModel,
+      builder: (context, child) {
+        List<Widget> slivers = [];
+        if (payload != null) {
+          slivers.add(
+            SliverToBoxAdapter(
+                child: widget.headerBuilder(payload!.header)),
+          );
+        }
+        slivers.add(_buildSliver());
 
-    return CupertinoPageScaffold(
-      navigationBar: CupertinoNavigationBar(
-        middle: widget.title,
-        trailing:
-            payload == null ? null : widget.trailingBuilder!(payload!.header),
-      ),
-      child: SafeArea(
-        child: CupertinoScrollbar(
-          child: CustomScrollView(slivers: slivers),
-        ),
-      ),
+        return CommonScaffold(
+          title: widget.title,
+          action: _trailing(),
+          body: RefreshIndicator(
+            onRefresh: viewModel.refreshCommand.execute,
+            child: Scrollbar(
+              controller: _controller,
+              child: CustomScrollView(
+                controller: _controller,
+                physics: AlwaysScrollableScrollPhysics(),
+                slivers: slivers,
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

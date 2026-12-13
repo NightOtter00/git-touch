@@ -1,38 +1,56 @@
-import 'package:antd_mobile/antd_mobile.dart';
-import 'package:file_icon/file_icon.dart';
 import 'package:filesize/filesize.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:git_touch/utils/utils.dart';
+import 'package:git_touch/widgets/table_view.dart';
+import 'package:file_icon/file_icon.dart';
 
-Widget _buildIcon(String type, String name) {
-  switch (type) {
-    case 'blob': // github gql, gitlab
-    case 'file': // github rest, gitea
-    case 'commit_file': // bitbucket
-      return FileIcon(name, size: 26); // TODO: size
-    case 'tree': // github gql, gitlab
-    case 'dir': // github rest, gitea
-    case 'commit_directory': // bitbucket
-      return const Icon(AntIcons.folderOutline);
-    case 'commit':
-      return const Icon(AntIcons.fileOutline);
-    default:
-      throw 'object type error';
+class ObjectTreeItem extends StatelessWidget {
+  final String type;
+  final String name;
+  final int? size;
+  final String? url;
+  final String? downloadUrl;
+
+  const ObjectTreeItem({
+    required this.type,
+    required this.name,
+    this.size,
+    this.url,
+    this.downloadUrl,
+  });
+
+  Widget _buildIcon(BuildContext context) {
+    switch (type) {
+      case 'blob': // github gql, gitlab
+      case 'file': // github rest
+      case 'commit_file': // bitbucket
+        return FileIcon(name, size: 36);
+      case 'tree': // github gql, gitlab
+      case 'dir': // github rest
+      case 'commit_directory': // bitbucket
+        return Icon(
+          Octicons.file_directory,
+          color: Theme.of(context).colorScheme.primary,
+          size: 24,
+        );
+      case 'commit':
+        return Icon(
+          Octicons.file_submodule,
+          color: Theme.of(context).colorScheme.primary,
+          size: 24,
+        );
+      default:
+        throw 'object type error';
+    }
   }
-}
 
-AntListItem createObjectTreeItem({
-  required String name,
-  required String type,
-  required String url,
-  String? downloadUrl,
-  int? size,
-}) {
-  return AntListItem(
-    prefix: _buildIcon(type, name),
-    extra: size == null ? null : Text(filesize(size)),
-    onClick: () async {
-      final finalUrl = [
+  @override
+  Widget build(BuildContext context) {
+    return TableViewItem(
+      leftWidget: _buildIcon(context),
+      text: Text(name),
+      rightWidget: size == null ? null : Text(filesize(size)),
+      url: [
         // Let system browser handle these files
         //
         // TODO:
@@ -46,10 +64,8 @@ AntListItem createObjectTreeItem({
         'svg',
       ].contains(name.ext)
           ? downloadUrl
-          : url;
-      await launchStringUrl(finalUrl);
-    },
-    arrow: size == null ? const Icon(AntIcons.rightOutline) : null,
-    child: Text(name),
-  );
+          : url,
+      hideRightChevron: size != null,
+    );
+  }
 }

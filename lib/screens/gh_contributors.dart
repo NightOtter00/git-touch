@@ -1,39 +1,50 @@
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/widgets.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
+import 'package:material_ui/material_ui.dart';
+
 import 'package:git_touch/models/auth.dart';
-import 'package:git_touch/models/github.dart';
 import 'package:git_touch/scaffolds/list_stateful.dart';
+import 'package:git_touch/viewmodels/gh_contributors_view_model.dart';
+import 'package:git_touch/widgets/app_bar_title.dart';
 import 'package:git_touch/widgets/contributor_item.dart';
 import 'package:provider/provider.dart';
 
-class GhContributorsScreen extends StatelessWidget {
-  const GhContributorsScreen(this.owner, this.name);
+/// View for the contributors list. Fetching lives in
+/// [GhContributorsViewModel]; this widget only creates it (once,
+/// in `initState`) and binds the item template.
+class GhContributorsScreen extends StatefulWidget {
   final String owner;
   final String name;
+  GhContributorsScreen(this.owner, this.name);
 
   @override
+  _GhContributorsScreenState createState() =>
+      _GhContributorsScreenState();
+}
+
+class _GhContributorsScreenState extends State<GhContributorsScreen> {
+  late final GhContributorsViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GhContributorsViewModel(
+      context.read<AuthModel>(),
+      widget.owner,
+      widget.name,
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
+
   Widget build(BuildContext context) {
-    return ListStatefulScaffold<GithubContributorItem, int>(
-      title: Text(AppLocalizations.of(context)!.contributors),
-      fetch: (page) async {
-        page = page ?? 1;
-        final res = await context
-            .read<AuthModel>()
-            .ghClient
-            .getJSON<List, List<GithubContributorItem>>(
-              '/repos/$owner/$name/contributors?page=$page',
-              convert: (vs) =>
-                  [for (var v in vs) GithubContributorItem.fromJson(v)],
-            );
-        return ListPayload(
-          cursor: page + 1,
-          items: res,
-          hasMore: res.isNotEmpty,
-        );
-      },
+    return ListScaffold(
+      title: AppBarTitle('Contributors'),
+      viewModel: _viewModel,
       itemBuilder: (v) {
-        final login = v.login;
+        final String? login = v.login;
         return ContributorItem(
           avatarUrl: v.avatarUrl,
           commits: v.contributions,

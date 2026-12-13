@@ -1,22 +1,23 @@
-import 'package:flutter/cupertino.dart';
-import 'package:git_touch/utils/utils.dart';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:git_touch/models/theme.dart';
+import 'package:provider/provider.dart';
 
 class ActionEntry extends StatelessWidget {
-  const ActionEntry({this.url, this.iconData, this.onTap});
   final IconData? iconData;
   final String? url;
   final VoidCallback? onTap;
+  ActionEntry({this.url, this.iconData, this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return CupertinoButton(
-      minSize: 0,
-      padding: EdgeInsets.zero,
+    final themeModel = Provider.of<ThemeModel>(context);
+    return IconButton(
+      icon: Icon(iconData),
       onPressed: () {
         if (onTap != null) onTap!();
-        if (url != null) context.pushUrl(url!);
+        if (url != null) themeModel.push(context, url!);
       },
-      child: Icon(iconData, size: 22),
     );
   }
 }

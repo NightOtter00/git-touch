@@ -1,17 +1,18 @@
-import 'package:antd_mobile/antd_mobile.dart';
-import 'package:flutter/cupertino.dart';
 
+import 'package:material_ui/material_ui.dart';
+
+/// M3 text field: styling (filled surface-container, rounded
+/// corners) comes from the app-wide `InputDecorationTheme`.
 class MyTextField extends StatelessWidget {
-  const MyTextField({required this.controller, this.placeholder});
   final TextEditingController controller;
   final String? placeholder;
+  MyTextField({required this.controller, this.placeholder});
 
   @override
   Widget build(BuildContext context) {
-    return CupertinoTextField(
+    return TextField(
       controller: controller,
-      placeholder: placeholder,
-      style: TextStyle(color: AntTheme.of(context).colorText),
+      decoration: InputDecoration(hintText: placeholder),
     );
   }
 }

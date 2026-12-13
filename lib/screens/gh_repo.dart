@@ -1,42 +1,66 @@
-import 'package:antd_mobile/antd_mobile.dart';
 import 'package:filesize/filesize.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/widgets.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
-import 'package:flutter_vector_icons/flutter_vector_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
 import 'package:git_touch/models/auth.dart';
-import 'package:git_touch/models/theme.dart';
+import 'package:git_touch/models/github_rest.dart';
 import 'package:git_touch/scaffolds/refresh_stateful.dart';
 import 'package:git_touch/utils/utils.dart';
-import 'package:git_touch/widgets/action_button.dart';
+import 'package:git_touch/viewmodels/gh_repo_view_model.dart';
+import 'package:git_touch/widgets/app_bar_title.dart';
 import 'package:git_touch/widgets/entry_item.dart';
-import 'package:git_touch/widgets/language_bar.dart';
 import 'package:git_touch/widgets/markdown_view.dart';
+import 'package:git_touch/widgets/label.dart';
+import 'package:git_touch/widgets/language_bar.dart';
 import 'package:git_touch/widgets/mutation_button.dart';
 import 'package:git_touch/widgets/repo_header.dart';
-import 'package:github/github.dart';
-import 'package:go_router/go_router.dart';
-import 'package:gql_github/repo.data.gql.dart';
-import 'package:gql_github/repo.req.gql.dart';
-import 'package:gql_github/schema.schema.gql.dart';
-import 'package:primer/primer.dart';
+import 'package:git_touch/widgets/table_view.dart';
 import 'package:provider/provider.dart';
+import 'package:git_touch/models/theme.dart';
 import 'package:tuple/tuple.dart';
-import 'package:universal_io/io.dart';
+import 'package:git_touch/widgets/action_button.dart';
 
-class GhRepoScreen extends StatelessWidget {
-  const GhRepoScreen(this.owner, this.name, {this.branch});
+/// View for a repository. Fetching and the star/watch mutations live
+/// in [GhRepoViewModel]; this widget only creates it (once, in
+/// `initState`), shows the watch-state action sheet, and binds the
+/// payload to the header/table/README templates.
+class GhRepoScreen extends StatefulWidget {
   final String owner;
   final String name;
   final String? branch;
+  GhRepoScreen(this.owner, this.name, {this.branch});
 
-  String _buildWatchState(GSubscriptionState? state) {
+  @override
+  _GhRepoScreenState createState() => _GhRepoScreenState();
+}
+
+class _GhRepoScreenState extends State<GhRepoScreen> {
+  late final GhRepoViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GhRepoViewModel(
+      context.read<AuthModel>(),
+      context.read<ThemeModel>(),
+      widget.owner,
+      widget.name,
+      widget.branch,
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
+
+  String _buildWatchState(GhSubscriptionState? state) {
     switch (state) {
-      case GSubscriptionState.IGNORED:
+      case GhSubscriptionState.ignored:
         return 'Ignoring';
-      case GSubscriptionState.SUBSCRIBED:
+      case GhSubscriptionState.subscribed:
         return 'Watching';
-      case GSubscriptionState.UNSUBSCRIBED:
+      case GhSubscriptionState.unsubscribed:
         return 'Not watching';
       default:
         return 'Unknown';
@@ -46,61 +70,33 @@ class GhRepoScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Provider.of<ThemeModel>(context);
-    return RefreshStatefulScaffold<
-        Tuple3<GRepoData_repository?, Future<int>, MarkdownViewData>>(
-      title: Text(AppLocalizations.of(context)!.repository),
-      fetch: () async {
-        final req = GRepoReq((b) => b
-          ..vars.owner = owner
-          ..vars.name = name
-          ..vars.branchSpecified = branch != null
-          ..vars.branch = branch ?? '');
-        final res =
-            await context.read<AuthModel>().ghGqlClient.request(req).first;
-        final repo = res.data!.repository;
-
-        final ghClient = context.read<AuthModel>().ghClient;
-        final countFuture = ghClient
-            .getJSON('/repos/$owner/$name/stats/contributors')
-            .then((v) => (v as List).length);
-
-        readmeFactory(String acceptHeader) {
-          return () {
-            return ghClient.request(
-              'GET',
-              '/repos/$owner/$name/readme',
-              headers: {HttpHeaders.acceptHeader: acceptHeader},
-            ).then((res) {
-              return res.body;
-            }).catchError((err) {
-              // 404
-              return '';
-            });
-          };
-        }
-
-        final readmeData = MarkdownViewData(
-          context,
-          md: readmeFactory('application/vnd.github.v3.raw'),
-          html: readmeFactory('application/vnd.github.v3.html'),
-        );
-
-        return Tuple3(repo, countFuture, readmeData);
-      },
+    final owner = widget.owner;
+    final name = widget.name;
+    final branch = widget.branch;
+    return RefreshScaffold<
+        Tuple3<GhRepoDetail, Future<int>, MarkdownViewData>>(
+      title: AppBarTitle('Repository'),
+      viewModel: _viewModel,
       actionBuilder: (data, _) {
-        final repo = data.item1!;
+        final repo = data.item1;
         return ActionButton(
-          title: AppLocalizations.of(context)!.repositoryActions,
-          items: ActionItem.getUrlActions(repo.url),
+          title: 'Repository Actions',
+          items: [
+            ActionItem(
+              text: 'Projects(${repo.projectsCount})',
+              url: '${repo.htmlUrl}/projects',
+            ),
+            ...ActionItem.getUrlActions(repo.htmlUrl),
+          ],
         );
       },
-      bodyBuilder: (data, setData) {
-        final repo = data.item1!;
+      bodyBuilder: (data, _) {
+        final repo = data.item1;
         final contributionFuture = data.item2;
         final readmeData = data.item3;
 
-        final ref = branch == null ? repo.defaultBranchRef : repo.ref;
-        final license = repo.licenseInfo?.spdxId ?? repo.licenseInfo?.name;
+        final refName = repo.refName;
+        final license = repo.licenseSpdxId ?? repo.licenseName;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -117,84 +113,44 @@ class GhRepoScreen extends StatelessWidget {
                   children: <Widget>[
                     MutationButton(
                       active: repo.viewerSubscription ==
-                          GSubscriptionState.SUBSCRIBED,
+                          GhSubscriptionState.subscribed,
                       text: _buildWatchState(repo.viewerSubscription),
                       onTap: () async {
                         theme.showActions(context, [
-                          for (var v in GSubscriptionState.values)
+                          for (var v in GhSubscriptionState.values)
                             ActionItem(
                               text: _buildWatchState(v),
                               onTap: (_) async {
-                                final activityApi =
-                                    context.read<AuthModel>().ghClient.activity;
-                                switch (v) {
-                                  case GSubscriptionState.SUBSCRIBED:
-                                  case GSubscriptionState.IGNORED:
-                                    await activityApi.setRepositorySubscription(
-                                      RepositorySlug(
-                                          repo.owner.login, repo.name),
-                                      subscribed:
-                                          v == GSubscriptionState.SUBSCRIBED,
-                                      ignored: v == GSubscriptionState.IGNORED,
-                                    );
-                                    break;
-                                  case GSubscriptionState.UNSUBSCRIBED:
-                                    await activityApi
-                                        .deleteRepositorySubscription(
-                                      RepositorySlug(
-                                        repo.owner.login,
-                                        repo.name,
-                                      ),
-                                    );
-                                    break;
-                                  default:
-                                }
-
-                                setData(data.withItem1(repo.rebuild((b) {
-                                  b.viewerSubscription = v;
-                                })));
+                                await _viewModel.setWatchState(v);
                               },
                             )
                         ]);
                       },
                     ),
-                    const SizedBox(width: 8),
+                    SizedBox(width: 8),
                     MutationButton(
                       active: repo.viewerHasStarred,
                       text: repo.viewerHasStarred ? 'Unstar' : 'Star',
                       onTap: () async {
-                        final activityApi =
-                            context.read<AuthModel>().ghClient.activity;
-                        if (repo.viewerHasStarred) {
-                          await activityApi.unstar(
-                              RepositorySlug(repo.owner.login, repo.name));
-                        } else {
-                          await activityApi.star(
-                              RepositorySlug(repo.owner.login, repo.name));
-                        }
-                        setData(data.withItem1(repo.rebuild((b) {
-                          b.viewerHasStarred = !repo.viewerHasStarred;
-                        })));
+                        await _viewModel.toggleStar();
                       },
                     ),
                   ],
                 ),
               ],
               trailings: <Widget>[
-                if (repo.repositoryTopics.nodes!.isNotEmpty)
+                if (repo.topics.isNotEmpty)
                   // TODO: link
                   Wrap(
                     spacing: 4,
                     runSpacing: 4,
-                    children: [
-                      for (final node in repo.repositoryTopics.nodes!)
-                        AntTag(
-                          color: PrimerColors.blue500,
-                          fill: AntTagFill.outline,
-                          round: true,
-                          child: Text(node.topic.name),
-                        )
-                    ],
+                    children: repo.topics
+                        .map((name) => MyLabel(
+                              name: name,
+                              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                              textColor: Theme.of(context).colorScheme.primary,
+                            ))
+                        .toList(),
                   )
               ],
             ),
@@ -202,157 +158,109 @@ class GhRepoScreen extends StatelessWidget {
             Row(
               children: <Widget>[
                 EntryItem(
-                  count: repo.watchers.totalCount,
-                  text: AppLocalizations.of(context)!.watchers,
+                  count: repo.watchersCount,
+                  text: 'Watchers',
                   url: '/github/$owner/$name/watchers',
                 ),
                 EntryItem(
-                  count: repo.stargazers.totalCount,
-                  text: AppLocalizations.of(context)!.stars,
+                  count: repo.stargazersCount,
+                  text: 'Stars',
                   url: '/github/$owner/$name/stargazers',
                 ),
                 EntryItem(
-                  count: repo.forks.totalCount,
-                  text: AppLocalizations.of(context)!.forks,
+                  count: repo.forksCount,
+                  text: 'Forks',
                   url: 'https://github.com/$owner/$name/network/members',
                 ),
               ],
             ),
-            if (repo.languages?.edges != null) ...[
+            if (repo.languages.isNotEmpty) ...[
               CommonStyle.border,
               LanguageBar([
-                for (var edge in repo.languages!.edges!)
+                for (var e in repo.languages)
                   LanguageBarItem(
-                    name: edge.node.name,
-                    ratio: edge.size / repo.languages!.totalSize,
-                    hexColor: edge.node.color,
+                    name: e.name,
+                    ratio: e.size / repo.languagesTotal,
+                    hexColor: e.color,
                   )
               ]),
             ],
-            AntList(
-              children: [
-                if (ref != null)
-                  AntListItem(
-                    prefix: const Icon(Octicons.code),
-                    extra: Text(
-                      [
-                        repo.primaryLanguage?.name,
-                        license,
-                        repo.diskUsage == null
-                            ? null
-                            : filesize(repo.diskUsage! * 1000)
-                      ].where((e) => e != null).join(' • '),
-                    ),
-                    onClick: () {
-                      context.push('/github/$owner/$name/blob/${ref.name}');
-                    },
-                    child: const Text('Code'),
+            TableView(
+              items: [
+                TableViewItem(
+                  leftIconData: Octicons.code,
+                  text: Text(repo.primaryLanguage ?? 'Code'),
+                  rightWidget: Text(
+                    (license == null ? '' : '$license • ') +
+                        filesize(repo.sizeKb * 1000),
                   ),
-                if (repo.hasIssuesEnabled)
-                  AntListItem(
-                    prefix: const Icon(Octicons.issue_opened),
-                    extra: Text(
-                        '${numberFormat.format(repo.issuesOpen.totalCount)} / ${numberFormat.format(repo.issues.totalCount)}'),
-                    onClick: () {
-                      context.push('/github/$owner/$name/issues');
-                    },
-                    child: Text(AppLocalizations.of(context)!.issues),
-                  ),
-                AntListItem(
-                  prefix: const Icon(Octicons.git_pull_request),
-                  extra: Text(
-                      '${numberFormat.format(repo.pullRequestsOpen.totalCount)} / ${numberFormat.format(repo.pullRequests.totalCount)}'),
-                  onClick: () {
-                    context.push('/github/$owner/$name/pulls');
-                  },
-                  child: Text(AppLocalizations.of(context)!.pullRequests),
+                  url: '/github/$owner/$name/blob/$refName',
                 ),
-                if (repo.discussions.totalCount > 0)
-                  AntListItem(
-                    prefix: const Icon(Octicons.comment_discussion),
-                    extra:
-                        Text(numberFormat.format(repo.discussions.totalCount)),
-                    onClick: () {
-                      context.pushUrl(
-                          'https://github.com/$owner/$name/discussions'); // TODO: discussions screen
-                    },
-                    child: const Text('Discussions'),
+                if (repo.hasIssuesEnabled)
+                  TableViewItem(
+                    leftIconData: Octicons.issue_opened,
+                    text: Text('Issues'),
+                    rightWidget:
+                        Text(numberFormat.format(repo.issuesCount)),
+                    url: '/github/$owner/$name/issues',
                   ),
-                if (repo.hasProjectsEnabled && repo.projects.totalCount > 0)
-                  AntListItem(
-                    prefix: const Icon(Octicons.project),
-                    extra: Text(numberFormat.format(repo.projects.totalCount)),
-                    onClick: () {
-                      context.pushUrl(repo.projectsUrl);
-                    },
-                    child: Text(AppLocalizations.of(context)!.projects),
-                  ),
-              ],
-            ),
-            CommonStyle.verticalGap,
-            AntList(
-              children: [
-                if (ref != null) ...[
-                  AntListItem(
-                    prefix: const Icon(Octicons.history),
-                    extra: Text(
-                        ((ref.target as GCommitParts).history.totalCount)
-                            .toString()),
-                    onClick: () {
-                      context.push('/github/$owner/$name/commits/${ref.name}');
-                    },
-                    child: Text(AppLocalizations.of(context)!.commits),
-                  ),
-                  if (repo.refs != null)
-                    AntListItem(
-                      prefix: const Icon(Octicons.git_branch),
-                      extra: Text(
-                          '${ref.name} • ${numberFormat.format(repo.refs!.totalCount)}'),
-                      onClick: () async {
-                        final refs = repo.refs!.nodes!;
-                        if (refs.length < 2) return;
+                TableViewItem(
+                  leftIconData: Octicons.git_pull_request,
+                  text: Text('Pull requests'),
+                  rightWidget:
+                      Text(numberFormat.format(repo.pullRequestsCount)),
+                  url: '/github/$owner/$name/pulls',
+                ),
+                TableViewItem(
+                  leftIconData: Octicons.history,
+                  text: Text('Commits'),
+                  rightWidget: Text(repo.commitsCount.toString()),
+                  url: '/github/$owner/$name/commits/$refName',
+                ),
+                TableViewItem(
+                  leftIconData: Octicons.git_branch,
+                  text: Text('Branches'),
+                  rightWidget: Text('$refName • ' +
+                      numberFormat.format(repo.refsCount)),
+                  onTap: () async {
+                    final refs = repo.branchNames;
+                    if (refs.length < 2) return;
 
-                        await theme.showPicker(
-                          context,
-                          PickerGroupItem(
-                            value: ref.name,
-                            items: refs
-                                .map((b) => PickerItem(b.name, text: b.name))
-                                .toList(),
-                            onClose: (ref) {
-                              if (ref != branch) {
-                                context.pushUrl('/github/$owner/$name?ref=$ref',
-                                    replace: true);
-                              }
-                            },
-                          ),
-                        );
-                      },
-                      child: Text(AppLocalizations.of(context)!.branches),
-                    ),
-                ],
-                AntListItem(
-                  prefix: const Icon(Octicons.people),
-                  extra: FutureBuilder<int>(
+                    await theme.showPicker(
+                      context,
+                      PickerGroupItem(
+                        value: refName,
+                        items: refs
+                            .map((b) => PickerItem(b, text: b))
+                            .toList(),
+                        onClose: (ref) {
+                          if (ref != branch) {
+                            theme.push(
+                                context, '/github/$owner/$name?ref=$ref',
+                                replace: true);
+                          }
+                        },
+                      ),
+                    );
+                  },
+                ),
+                TableViewItem(
+                  leftIconData: Octicons.organization,
+                  text: Text('Contributors'),
+                  rightWidget: FutureBuilder<int>(
                     future: contributionFuture,
                     builder: (context, snapshot) {
                       return Text(snapshot.data?.toString() ?? '');
                     },
                   ),
-                  onClick: () {
-                    context.push('/github/$owner/$name/contributors');
-                  },
-                  child: Text(AppLocalizations.of(context)!.contributors),
+                  url: '/github/$owner/$name/contributors',
                 ),
-                if (repo.releases.totalCount > 0)
-                  AntListItem(
-                    prefix: const Icon(Octicons.book),
-                    onClick: () {
-                      context.push('/github/$owner/$name/releases');
-                    },
-                    extra: Text(repo.releases.totalCount.toString()),
-                    child: Text(AppLocalizations.of(context)!.releases),
-                  ),
+                TableViewItem(
+                  leftIconData: Octicons.book,
+                  text: Text("Releases"),
+                  url: '/github/$owner/$name/releases',
+                  rightWidget: Text(repo.releasesCount.toString()),
+                ),
               ],
             ),
             MarkdownView(readmeData),

@@ -6,34 +6,24 @@ part of 'account.dart';
 // JsonSerializableGenerator
 // **************************************************************************
 
-_$_Account _$$_AccountFromJson(Map<String, dynamic> json) => _$_Account(
-      platform: json['platform'] as String,
-      domain: json['domain'] as String,
-      token: json['token'] as String,
-      login: json['login'] as String,
-      avatarUrl: json['avatarUrl'] as String,
-      gitlabId: json['gitlabId'] as int?,
-      appPassword: json['appPassword'] as String?,
-      accountId: json['accountId'] as String?,
-    );
+Account _$AccountFromJson(Map<String, dynamic> json) => Account(
+  platform: json['platform'] as String,
+  domain: json['domain'] as String,
+  token: json['token'] as String,
+  login: json['login'] as String,
+  avatarUrl: json['avatarUrl'] as String,
+  gitlabId: (json['gitlabId'] as num?)?.toInt(),
+  appPassword: json['appPassword'] as String?,
+  accountId: json['accountId'] as String?,
+);
 
-Map<String, dynamic> _$$_AccountToJson(_$_Account instance) {
-  final val = <String, dynamic>{
-    'platform': instance.platform,
-    'domain': instance.domain,
-    'token': instance.token,
-    'login': instance.login,
-    'avatarUrl': instance.avatarUrl,
-  };
-
-  void writeNotNull(String key, dynamic value) {
-    if (value != null) {
-      val[key] = value;
-    }
-  }
-
-  writeNotNull('gitlabId', instance.gitlabId);
-  writeNotNull('appPassword', instance.appPassword);
-  writeNotNull('accountId', instance.accountId);
-  return val;
-}
+Map<String, dynamic> _$AccountToJson(Account instance) => <String, dynamic>{
+  'platform': instance.platform,
+  'domain': instance.domain,
+  'token': instance.token,
+  'login': instance.login,
+  'avatarUrl': instance.avatarUrl,
+  'gitlabId': ?instance.gitlabId,
+  'appPassword': ?instance.appPassword,
+  'accountId': ?instance.accountId,
+};

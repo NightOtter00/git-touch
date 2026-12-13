@@ -1,72 +1,79 @@
-import 'package:antd_mobile/antd_mobile.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:git_touch/models/auth.dart';
-import 'package:git_touch/models/gitlab.dart';
+import 'package:git_touch/models/theme.dart';
 import 'package:git_touch/scaffolds/common.dart';
 import 'package:git_touch/utils/utils.dart';
+import 'package:git_touch/viewmodels/gl_issue_form_view_model.dart';
 import 'package:provider/provider.dart';
 
+/// View for submitting a GitLab issue. Fields/submit live in
+/// [GlIssueFormViewModel]; this widget only binds the inputs
+/// and handles navigation after a successful submit.
 class GlIssueFormScreen extends StatefulWidget {
-  const GlIssueFormScreen(this.id);
   final int id;
+  GlIssueFormScreen(this.id);
 
   @override
-  State<GlIssueFormScreen> createState() => _GlIssueFormScreenState();
+  _GlIssueFormScreenState createState() => _GlIssueFormScreenState();
 }
 
 class _GlIssueFormScreenState extends State<GlIssueFormScreen> {
-  var _title = '';
-  var _body = '';
+  late final GlIssueFormViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GlIssueFormViewModel(
+      context.read<AuthModel>(),
+      widget.id,
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final auth = Provider.of<AuthModel>(context);
+    final theme = Provider.of<ThemeModel>(context);
     return CommonScaffold(
-      title: Text(AppLocalizations.of(context)!.submitAnIssue),
+      title: Text('Submit an issue'),
       body: Column(
         children: <Widget>[
           Padding(
             padding: CommonStyle.padding,
-            child: CupertinoTextField(
-              style: TextStyle(color: AntTheme.of(context).colorText),
-              placeholder: AppLocalizations.of(context)!.title,
+            child: TextField(
+              decoration: InputDecoration(hintText: 'Title'),
               onChanged: (v) {
-                setState(() {
-                  _title = v;
-                });
+                _viewModel.title = v;
               },
             ),
           ),
           Padding(
             padding: CommonStyle.padding,
-            child: CupertinoTextField(
-              style: TextStyle(color: AntTheme.of(context).colorText),
-              placeholder: AppLocalizations.of(context)!.body,
+            child: TextField(
+              decoration: InputDecoration(hintText: 'Body'),
               onChanged: (v) {
-                setState(() {
-                  _body = v;
-                });
+                _viewModel.body = v;
               },
               maxLines: 10,
             ),
           ),
-          AntButton(
-            color: AntTheme.of(context).colorPrimary,
-            child: Text(AppLocalizations.of(context)!.submit),
-            onClick: () async {
-              final res = await auth.fetchGitlab(
-                '/projects/${widget.id}/issues',
-                isPost: true,
-                body: {'description': _body, 'title': _title},
-              ).then((v) {
-                return GitlabIssue.fromJson(v);
-              });
-              await AntToast.show(
+          FilledButton(
+            child: Text('Submit'),
+            onPressed: () async {
+              await _viewModel.submitCommand.execute();
+              if (!context.mounted) return;
+              if (_viewModel.hasError) {
+                await theme.showConfirm(
+                    context, Text(_viewModel.errorMessage));
+                return;
+              }
+              final res = _viewModel.createdIssue!;
+              await theme.push(
                 context,
-                content: const Text('Issue submitted'),
-              );
-              await context.pushUrl(
                 '/gitlab/projects/${widget.id}/issues/${res.iid}',
                 replace: true,
               );

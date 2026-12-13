@@ -1,33 +1,49 @@
-import 'package:flutter/widgets.dart';
-import 'package:flutter_gen/gen_l10n/S.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:git_touch/models/auth.dart';
-import 'package:git_touch/models/gitlab.dart';
 import 'package:git_touch/scaffolds/list_stateful.dart';
+import 'package:git_touch/viewmodels/gl_commits_view_model.dart';
+import 'package:git_touch/widgets/app_bar_title.dart';
 import 'package:git_touch/widgets/commit_item.dart';
 import 'package:provider/provider.dart';
 
-class GlCommitsScreen extends StatelessWidget {
-  const GlCommitsScreen(this.id, {this.prefix, this.branch});
+/// View for the commits list. Fetching lives in
+/// [GlCommitsViewModel]; this widget only creates it (once, in
+/// `initState`) and binds the item template.
+class GlCommitsScreen extends StatefulWidget {
   final String id;
   final String? prefix;
   final String? branch;
+  GlCommitsScreen(this.id, {this.prefix, this.branch});
+
+  @override
+  _GlCommitsScreenState createState() => _GlCommitsScreenState();
+}
+
+class _GlCommitsScreenState extends State<GlCommitsScreen> {
+  late final GlCommitsViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GlCommitsViewModel(
+      context.read<AuthModel>(),
+      widget.id,
+      prefix: widget.prefix,
+      branch: widget.branch,
+    );
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ListStatefulScaffold<GitlabCommit, int>(
-      title: Text(AppLocalizations.of(context)!.commits),
-      fetch: (page) async {
-        page = page ?? 1;
-        final auth = context.read<AuthModel>();
-        final res = await auth.fetchGitlabWithPage(
-            '/projects/$id/repository/commits?ref_name=$branch&page=$page');
-        return ListPayload(
-          cursor: res.cursor,
-          hasMore: res.hasMore,
-          items:
-              (res.data as List).map((v) => GitlabCommit.fromJson(v)).toList(),
-        );
-      },
+    return ListScaffold(
+      title: AppBarTitle('Commits'),
+      viewModel: _viewModel,
       itemBuilder: (c) {
         return CommitItem(
           author: c.authorName,
@@ -35,8 +51,8 @@ class GlCommitsScreen extends StatelessWidget {
           avatarLink: null,
           createdAt: c.createdAt,
           message: c.message,
-          url: '$prefix/commit/${c.id}', // TODO:
-          // url: '/gitlab/projects/$id/commit/${c.id}', // TODO:
+          url: '${widget.prefix}/commit/${c.id}', // TODO:
+          // url: '/gitlab/projects/${widget.id}/commit/${c.id}', // TODO:
         );
       },
     );
